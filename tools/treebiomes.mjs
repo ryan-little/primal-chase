@@ -5,6 +5,7 @@ const [,, port = '8791', list = '0,1,3'] = process.argv;
 const TREES = ['acacia', 'umbrella', 'baobab', 'mopane', 'marula', 'fig', 'quiver', 'candelabra', 'mangrove', 'fever', 'palm', 'deadtree', 'charred'];
 const b = await chromium.launch({ channel: 'msedge' });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+await p.addInitScript(() => { const s = JSON.parse(localStorage.getItem('pc2_settings') || '{}'); s.cinematic = false; localStorage.setItem('pc2_settings', JSON.stringify(s)); });
 p.on('pageerror', (e) => console.log('PAGEERR ' + e.stack));
 await p.goto(`http://127.0.0.1:${port}/index.html`); await p.waitForTimeout(1000);
 await p.click('#btn-start'); await p.waitForTimeout(500);

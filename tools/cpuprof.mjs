@@ -1,6 +1,7 @@
 import { chromium } from '../../../tools/pw/node_modules/playwright-core/index.mjs';
 const b = await chromium.launch({ channel: 'msedge', headless: false, args: ['--autoplay-policy=no-user-gesture-required', '--disable-frame-rate-limit', '--disable-gpu-vsync', '--ignore-gpu-blocklist', '--use-angle=d3d11'] });
 const ctx = await b.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });
+await ctx.addInitScript(() => { const s = JSON.parse(localStorage.getItem('pc2_settings') || '{}'); s.cinematic = false; localStorage.setItem('pc2_settings', JSON.stringify(s)); });
 const p = await ctx.newPage();
 await p.goto('http://127.0.0.1:8791/index.html'); await p.waitForTimeout(800);
 await p.click('#btn-start');

@@ -3,14 +3,6 @@ CLAUDE.md
 .claude/
 .mcp.json
 
-# Internal tooling
-# NOTE: test/charts.html, test/report.js and test/simulate.js are intentionally
-# tracked. Blanket-ignoring test/ meant any *new* file added there was silently
-# skipped by `git add`. Ignore the noisy output instead, not the whole directory.
-test/out/
-test/results/
-docs/
-
 # Dependencies (dev only — vanilla JS game, no runtime deps)
 node_modules/
 package.json
@@ -26,6 +18,9 @@ package-lock.json
 
 tools/shots/
 tools/*.png
+tools/spritepack-static.html
+tools/clipaudit-report.json
 
 # UI before/after screenshots (regenerate with node tools/uishots.mjs before|after)
 tools/uipack/
+__pycache__/

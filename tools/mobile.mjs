@@ -2,6 +2,7 @@ import { chromium, devices } from '../../../tools/pw/node_modules/playwright-cor
 const b = await chromium.launch({ channel: 'msedge' });
 for (const [name, vp] of [['landscape', { width: 844, height: 390 }], ['portrait', { width: 390, height: 844 }]]) {
   const ctx = await b.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+  await ctx.addInitScript(() => { const s = JSON.parse(localStorage.getItem('pc2_settings') || '{}'); s.cinematic = false; localStorage.setItem('pc2_settings', JSON.stringify(s)); });
   const p = await ctx.newPage();
   p.on('pageerror', e => console.log('ERR', e.stack));
   await p.goto('http://127.0.0.1:8791/index.html'); await p.waitForTimeout(1200);

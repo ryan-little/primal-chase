@@ -10,15 +10,16 @@ Framing: from the per-frame log, the share of frames where the cat and the actio
 with sit inside the safe box (what the title's logo and menu, the cinematic's line and a
 portrait phone's center crop all leave clear).
 """
-import json, subprocess, sys, os
+import json, subprocess, sys, os, re
 import numpy as np
 
-FF = os.environ.get('FFMPEG', r"C:/Users/ryan/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe")
+FF = os.environ.get('FFMPEG', 'ffmpeg')
+FFPROBE = re.sub(r'ffmpeg(\.exe)?$', r'ffprobe\1', FF)
 TMP = 'tools/shots/clipframes'
 BOX = (0.37, 0.36, 0.63, 0.62)  # x0, y0, x1, y1 on the 16:9 frame
 
 def probe(path):
-    out = subprocess.run([FF.replace('ffmpeg.exe', 'ffprobe.exe'), '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,r_frame_rate', '-of', 'csv=p=0', path], capture_output=True, text=True).stdout.strip()
+    out = subprocess.run([FFPROBE, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,r_frame_rate', '-of', 'csv=p=0', path], capture_output=True, text=True).stdout.strip()
     w, h, r = out.split(',')
     a, b = r.split('/')
     return int(w), int(h), float(a) / float(b)
