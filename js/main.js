@@ -141,7 +141,8 @@ function bestLine() {
   const best = store.get('best', 0);
   const runs = store.get('runs', []);
   const db = store.get('daily_' + todayKey(), 0);
-  return best ? `Best: ${best.toLocaleString()} · ${runs.length} run${runs.length === 1 ? '' : 's'}${db ? ` · today's daily ${db.toLocaleString()}` : ''} · feats ${feats.size}/${FEATS.length}` : '';
+  const n = store.get('runcount', runs.length);
+  return best ? `Best: ${best.toLocaleString()} · ${n} run${n === 1 ? '' : 's'}${db ? ` · today's daily ${db.toLocaleString()}` : ''} · feats ${feats.size}/${FEATS.length}` : '';
 }
 // Behind the title: recorded clips of real play, not a live game (much lighter on phones).
 const clipLayer = new ClipLayer($('clips'));
@@ -208,8 +209,8 @@ function renderJournal() {
 }
 // Secret lore cards: the card comes up the moment the place is found and the world holds still
 // (hunters, spears and all) until the player moves on. A gift of an instinct is chosen after it.
-let loreT = 0, loreHold = false, loreGrace = 0, loreRest = false;
-function showLore(g, S, kicker) {
+let loreHold = false, loreGrace = 0, loreRest = false;
+function showLore(S, kicker) {
   $('lore-kicker').textContent = kicker;
   $('lore-title').textContent = S.name;
   $('lore-text').textContent = S.lore;
@@ -218,21 +219,18 @@ function showLore(g, S, kicker) {
   loreHold = true;
   loreGrace = 0.7;
   loreRest = false;
-  loreT = 1;
   $('lore-more').innerHTML = (input.usingTouch ? 'Tap here or move to go on' : 'Press <kbd>Space</kbd> or move to go on') + ' · kept in your Journal';
-  $('lore').classList.add('hold');
   $('hud').classList.add('lorehold');
   $('lore').classList.add('on');
   // a toast would land on top of the card; it waits until the card is gone
   $('toast').classList.remove('on');
 }
 function hideLore() {
-  loreT = 0; loreHold = false;
-  $('lore').classList.remove('on', 'hold');
+  loreHold = false;
+  $('lore').classList.remove('on');
   $('hud').classList.remove('lorehold');
 }
 function updateLore(inp, dt) {
-  if (loreT <= 0) return;
   // held: wait for a fresh push of the stick or keys (a held key from walking in does not count)
   loreGrace -= dt;
   const moving = Math.hypot(inp.x, inp.y) > 0.3;
@@ -247,7 +245,7 @@ $('btn-pause-settings').onclick = () => { click(); returnTo = 'pause'; show('set
 $('btn-pause-journal').onclick = () => { click(); returnTo = 'pause'; renderJournal(); show('journal'); };
 $('btn-quit').onclick = () => { click(); game.die('quit'); game.cause = 'You lay down in the grass and let them come.'; resume(); };
 $('btn-again').onclick = () => { click(); startRun(); };
-$('btn-title').onclick = () => { click(); daily = false; toTitle(); };
+$('btn-title').onclick = () => { click(); daily = false; if (game) { game.world.destroy(); game = null; } toTitle(); };
 $('btn-share').onclick = () => {
   const s = lastResult;
   if (!s) return;
@@ -256,7 +254,7 @@ $('btn-share').onclick = () => {
 };
 document.querySelectorAll('[data-back]').forEach((b) => (b.onclick = () => { audio.play('back'); show(returnTo); }));
 $('pause-btn').onclick = () => pause();
-document.querySelectorAll('.btn').forEach((b) => b.addEventListener('pointerenter', () => audio.play('ui', { pitch: 76 })));
+document.querySelectorAll('.btn').forEach((b) => b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') audio.play('ui', { pitch: 76 }); }));
 
 // settings controls
 $('set-music').value = settings.music;
@@ -284,7 +282,7 @@ showCine();
 const unlock = () => { if (state !== 'paused') audio.init(); };
 window.addEventListener('pointerdown', unlock);
 window.addEventListener('keydown', unlock);
-window.addEventListener('resize', () => renderer.resize());
+window.addEventListener('resize', () => { renderer.resize(); if (game && (state === 'paused' || state === 'map')) renderer.draw(game, 0, true); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state === 'playing') pause();
   // silence everything already scheduled while away; the sequencer skips ahead on return
@@ -323,37 +321,37 @@ const PREY_KINDS = [...Object.keys(SPECIES).filter((k) => k !== 'golden'), 'gnu'
 let kindsEaten = new Set(store.get('kinds', []));
 const secretsFound = () => SECRET_IDS.filter((id) => journal[id]).length;
 const km = (k) => settings.units === 'imperial' ? `${(k / 1.60934).toFixed(1)} mi` : `${k} km`;
-// [id, icon, name, description (string or function), test]
+// [id, name, description (string or function), test]
 const FEATS = [
-  ['day2', '☀', 'First dawn', 'Live to see Day 2', (g) => g.day >= 2],
-  ['day4', '☀', 'Long legs', 'Live to see Day 4', (g) => g.day >= 4],
-  ['day7', '★', 'Legend of the plain', 'Live to see Day 7', (g) => g.day >= 7],
-  ['day10', '☀', 'Undying', 'Live to see Day 10', (g) => g.day >= 10],
-  ['untouched', '◇', 'Not a scratch', 'See Day 3 without taking a hit', (g) => g.day >= 3 && !(g.stats.hurts > 0)],
-  ['hunt', '✦', 'Apex', 'Catch a gazelle', (g) => (g.stats.gazelles || 0) > 0],
-  ['glutton', '✦', 'Well fed', 'Catch 8 prey in one run', (g) => g.stats.prey >= 8],
-  ['feast', '✦', 'Feast', 'Catch 15 prey in one run', (g) => g.stats.prey >= 15],
-  ['menu', '❀', 'Taste of everything', () => `Catch every kind of prey, over all your runs (${PREY_KINDS.filter((k) => kindsEaten.has(k)).length}/${PREY_KINDS.length})`, () => PREY_KINDS.every((k) => kindsEaten.has(k))],
-  ['golden', '★', 'Gold on the plain', 'Catch a golden gazelle', (g) => (g.stats.golden || 0) > 0],
-  ['takedown', '✕', 'Turn the hunt', 'Knock a hunter flat', (g) => g.stats.knockdowns > 0],
-  ['hunterbane', '✖', 'Hunter of hunters', 'Knock 5 hunters flat in one run', (g) => g.stats.knockdowns >= 5],
-  ['packbreaker', '⚔', 'Pack breaker', 'Drive off 5 dogs in one run', (g) => g.stats.dogs >= 5],
-  ['scatter', '❧', 'Mine, not yours', 'Scatter hyenas from your kill', (g) => (g.stats.scatters || 0) > 0],
-  ['whisker', '≈', 'By a whisker', 'Dodge 5 spears in one run', (g) => g.stats.dodges >= 5],
-  ['ghost', '~', 'Ghost', 'Break your trail 10 times in one run', (g) => g.stats.breaks >= 10],
-  ['escape', '»', 'Slipped away', 'Escape after being seen', (g) => (g.stats.escapes || 0) > 0],
-  ['wild', '×', 'Wild', 'Reach a x3 multiplier', (g) => g.mult >= 3],
-  ['wilder', '✕', 'Untamed', 'Reach the x4 multiplier', (g) => g.mult >= 4],
-  ['trample', '▲', 'Let the herd do it', 'Get a hunter trampled', (g) => (g.stats.trampled || 0) > 0],
-  ['pride', '♛', 'Let the lions do it', 'Lead the band into a pride', (g) => (g.stats.lionTakedowns || 0) > 0],
-  ['marathon', '∞', 'Marathon', () => `Run ${km(5)} in one run`, (g) => g.stats.dist >= 5000],
-  ['ultra', '∞', 'Ultramarathon', () => `Run ${km(10)} in one run`, (g) => g.stats.dist >= 10000],
-  ['climber', '▲', 'Ledge leaper', 'Pounce up 5 ledges in one run', (g) => (g.stats.climbs || 0) >= 5],
-  ['explorer', '◉', 'Wide wanderer', 'Visit 5 different lands in one run', (g) => (g.biomesSeen ? g.biomesSeen.size : 0) >= 5],
-  ['secret', '?', 'Curious cat', 'Find a secret place', (g) => (g.stats.secrets || 0) > 0],
-  ['secrets3', '✶', 'Keeper of old places', 'Find 3 secrets in one run', (g) => (g.stats.secrets || 0) >= 3],
-  ['allsecrets', '✷', 'Keeper of every secret', () => `Find every secret place, over all your runs (${secretsFound()}/${SECRET_IDS.length})`, () => secretsFound() >= SECRET_IDS.length],
-  ['instincts', '✦', 'Old instincts', 'Hold 5 instincts at once', (g) => Object.values(g.perks).reduce((a, b) => a + b, 0) >= 5],
+  ['day2', 'First dawn', 'Live to see Day 2', (g) => g.day >= 2],
+  ['day4', 'Long legs', 'Live to see Day 4', (g) => g.day >= 4],
+  ['day7', 'Legend of the plain', 'Live to see Day 7', (g) => g.day >= 7],
+  ['day10', 'Undying', 'Live to see Day 10', (g) => g.day >= 10],
+  ['untouched', 'Not a scratch', 'See Day 3 without taking a hit', (g) => g.day >= 3 && !(g.stats.hurts > 0)],
+  ['hunt', 'Apex', 'Catch a gazelle', (g) => (g.stats.gazelles || 0) > 0],
+  ['glutton', 'Well fed', 'Catch 8 prey in one run', (g) => g.stats.prey >= 8],
+  ['feast', 'Feast', 'Catch 15 prey in one run', (g) => g.stats.prey >= 15],
+  ['menu', 'Taste of everything', () => `Catch every kind of prey, over all your runs (${PREY_KINDS.filter((k) => kindsEaten.has(k)).length}/${PREY_KINDS.length})`, () => PREY_KINDS.every((k) => kindsEaten.has(k))],
+  ['golden', 'Gold on the plain', 'Catch a golden gazelle', (g) => (g.stats.golden || 0) > 0],
+  ['takedown', 'Turn the hunt', 'Knock a hunter flat', (g) => g.stats.knockdowns > 0],
+  ['hunterbane', 'Hunter of hunters', 'Knock 5 hunters flat in one run', (g) => g.stats.knockdowns >= 5],
+  ['packbreaker', 'Pack breaker', 'Drive off 5 dogs in one run', (g) => g.stats.dogs >= 5],
+  ['scatter', 'Mine, not yours', 'Scatter hyenas from your kill', (g) => (g.stats.scatters || 0) > 0],
+  ['whisker', 'By a whisker', 'Dodge 5 spears in one run', (g) => g.stats.dodges >= 5],
+  ['ghost', 'Ghost', 'Break your trail 10 times in one run', (g) => g.stats.breaks >= 10],
+  ['escape', 'Slipped away', 'Escape after being seen', (g) => (g.stats.escapes || 0) > 0],
+  ['wild', 'Wild', 'Reach a x3 multiplier', (g) => g.mult >= 3],
+  ['wilder', 'Untamed', 'Reach the x4 multiplier', (g) => g.mult >= 4],
+  ['trample', 'Let the herd do it', 'Get a hunter trampled', (g) => (g.stats.trampled || 0) > 0],
+  ['pride', 'Let the lions do it', 'Lead the band into a pride', (g) => (g.stats.lionTakedowns || 0) > 0],
+  ['marathon', 'Marathon', () => `Run ${km(5)} in one run`, (g) => g.stats.dist >= 5000],
+  ['ultra', 'Ultramarathon', () => `Run ${km(10)} in one run`, (g) => g.stats.dist >= 10000],
+  ['climber', 'Ledge leaper', 'Pounce up 5 ledges in one run', (g) => (g.stats.climbs || 0) >= 5],
+  ['explorer', 'Wide wanderer', 'Visit 5 different lands in one run', (g) => (g.biomesSeen ? g.biomesSeen.size : 0) >= 5],
+  ['secret', 'Curious cat', 'Find a secret place', (g) => (g.stats.secrets || 0) > 0],
+  ['secrets3', 'Keeper of old places', 'Find 3 secrets in one run', (g) => (g.stats.secrets || 0) >= 3],
+  ['allsecrets', 'Keeper of every secret', () => `Find every secret place, over all your runs (${secretsFound()}/${SECRET_IDS.length})`, () => secretsFound() >= SECRET_IDS.length],
+  ['instincts', 'Old instincts', 'Hold 5 instincts at once', (g) => Object.values(g.perks).reduce((a, b) => a + b, 0) >= 5],
 ];
 const featText = (d) => (typeof d === 'function' ? d() : d);
 let feats = new Set(store.get('feats', []));
@@ -369,7 +367,7 @@ function checkFeats(g, dt) {
     for (const k of Object.keys(g.stats.kinds)) kindsEaten.add(k);
     if (kindsEaten.size !== n) store.set('kinds', [...kindsEaten]);
   }
-  for (const [id, , name, , test] of FEATS) {
+  for (const [id, name, , test] of FEATS) {
     if (feats.has(id) || !test(g)) continue;
     feats.add(id);
     runFeats.add(name);
@@ -379,7 +377,7 @@ function checkFeats(g, dt) {
 }
 function renderFeats() {
   $('feats-count').textContent = `${feats.size} of ${FEATS.length} earned`;
-  $('feats-list').innerHTML = FEATS.map(([id, , name, desc]) => `<div class="feat ${feats.has(id) ? 'got' : ''}"><i>${iconImg(feats.has(id) ? FEAT_ICON[id] || 'star' : 'secret')}</i><div><b>${name}</b><span>${featText(desc)}</span></div></div>`).join('');
+  $('feats-list').innerHTML = FEATS.map(([id, name, desc]) => `<div class="feat ${feats.has(id) ? 'got' : ''}"><i>${iconImg(feats.has(id) ? FEAT_ICON[id] || 'star' : 'secret')}</i><div><b>${name}</b><span>${featText(desc)}</span></div></div>`).join('');
 }
 
 // ---------------- perks ----------------
@@ -465,7 +463,7 @@ function toast(html, dur = 4.2, hold = false) {
   if (hold) toastLock = dur;
 }
 function updateToasts(dt) {
-  if (loreT > 0) return; // everything waits behind a lore card
+  if (loreHold) return; // everything waits behind a lore card
   if (toastT > 0) {
     toastT -= dt;
     if (toastT <= 0) $('toast').classList.remove('on');
@@ -505,6 +503,7 @@ function todayKey() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 let daily = false;
+let tracksTimer = 0;
 function startRun(isDaily = daily) {
   audio.init();
   audio.bandSong(0);
@@ -516,7 +515,8 @@ function startRun(isDaily = daily) {
   game = new Game(seed, art, audio);
   game.grantPerkChoice({ title: 'Choose your first instinct', kicker: 'Before the chase' }); // every run opens with one pick
   runFeats = new Set();
-  featQ = []; laterQ = []; toastLock = 0;
+  featQ = []; laterQ = []; toastLock = 0; hintQ.length = 0;
+  input.setTouchStalk(false);
   minimap.reset();
   renderer.camInit = false;
   renderer.parts = [];
@@ -538,7 +538,8 @@ function startRun(isDaily = daily) {
     store.set('played', true);
   }
   hint('move');
-  setTimeout(() => hint('tracks'), 9000);
+  clearTimeout(tracksTimer);
+  tracksTimer = setTimeout(() => hint('tracks'), 9000);
 }
 
 function finishRun() {
@@ -563,6 +564,7 @@ function finishRun() {
   const runs = store.get('runs', []);
   const entry = { score: game.score, day: game.day, date: Date.now() };
   runs.push(entry);
+  store.set('runcount', store.get('runcount', runs.length - 1) + 1);
   runs.sort((a, b) => b.score - a.score);
   store.set('runs', runs.slice(0, 8));
   lastResult = { score: game.score, day: game.day, phase: game.phaseName.toLowerCase(), dist: s.dist };
@@ -592,6 +594,7 @@ function finishRun() {
   const target = game.score;
   const t0 = performance.now();
   const tick = () => {
+    if (state !== 'dead') return; // a new run or the title took over: stop counting, no stray chime
     const k = Math.min(1, (performance.now() - t0) / 1400);
     el.textContent = Math.floor(target * (1 - Math.pow(1 - k, 3))).toLocaleString();
     if (k < 1) requestAnimationFrame(tick);
@@ -684,7 +687,7 @@ function handleEvents(g) {
         const S = SECRETS[e.secret];
         journal[e.secret] = (journal[e.secret] || 0) + 1;
         store.set('journal', journal);
-        showLore(g, S, journal[e.secret] === 1 ? 'A new secret' : 'Secret place');
+        showLore(S, journal[e.secret] === 1 ? 'A new secret' : 'Secret place');
         audio.cue('secret');
         renderer.burst('spark', e.x, e.y - 30, 24, { col: '#ffe08a' });
         break;
@@ -745,7 +748,9 @@ function updateHUD(g, dt) {
   $('tracker-fill').style.width = (fill * 100).toFixed(1) + '%';
   $('band-state').textContent = mode === 'chase' ? 'They see you!' : g.lineP > 14 ? 'Reading your line' :
     !known ? 'Somewhere behind you' : mode === 'search' ? 'Searching for your trail' : d < 300 ? 'Close on your trail' : 'Following your tracks';
-  $('hud').className = mode === 'chase' ? 'chase' : mode === 'search' ? 'search' : '';
+  const hud = $('hud');
+  hud.classList.toggle('chase', mode === 'chase');
+  hud.classList.toggle('search', mode === 'search');
   const set = (id, v, low, good) => {
     const el = $(id);
     el.querySelector('i').style.width = clamp(v, 0, 100).toFixed(1) + '%';
@@ -828,22 +833,36 @@ function updateMusic(g, dt) {
 
 // ---------------- menu navigation (keyboard arrows, gamepad) ----------------
 function menuNav(inp) {
+  if (!inp.edges.size && !inp.padConfirm && !inp.pause) return;
   const open = screens.find((n) => !$(n).classList.contains('hidden'));
   if (!open) return;
-  const btns = [...$(open).querySelectorAll('.btn, .perk-card')].filter((b) => b.offsetParent);
+  const btns = [...$(open).querySelectorAll('.btn, .perk-card, input[type=range], input[type=checkbox]')].filter((b) => b.offsetParent);
   if (!btns.length) return;
   let i = btns.indexOf(document.activeElement);
   const E = inp.edges;
-  const up = E.has('NavUp') || E.has('ArrowUp') || E.has('ArrowLeft') || E.has('KeyW');
-  const down = E.has('NavDown') || E.has('ArrowDown') || E.has('ArrowRight') || E.has('KeyS');
+  const cur = i >= 0 ? btns[i] : null;
+  const onRange = cur?.type === 'range';
+  // pad left/right steps a focused slider; keyboard Left/Right already step it natively
+  if (onRange && (E.has('NavLeft') || E.has('NavRight'))) {
+    if (E.has('NavRight')) cur.stepUp(); else cur.stepDown();
+    cur.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  const up = E.has('NavUp') || E.has('ArrowUp') || (!onRange && E.has('ArrowLeft')) || E.has('KeyW');
+  const down = E.has('NavDown') || E.has('ArrowDown') || (!onRange && E.has('ArrowRight')) || E.has('KeyS');
   if (up || down) {
     i = i < 0 ? 0 : (i + (down ? 1 : -1) + btns.length) % btns.length;
     btns[i].focus();
     audio.play('ui', { pitch: 76 });
   }
-  if (inp.padConfirm && i >= 0) btns[i].click();
-  if (open === 'how' || open === 'settings') inp.pause = false;
-  if (E.has('NavBack') || (E.has('Escape') && (open === 'how' || open === 'settings'))) { const back = $(open).querySelector('[data-back]'); if (back) back.click(); else if (open === 'pause') resume(); }
+  // a pad press that activates a menu button is used up here, so the state it lands in doesn't also
+  // see it (no pause or pounce on the first frame). Start on the pause menu always resumes, like Esc.
+  if (inp.padConfirm && i >= 0 && !(open === 'pause' && inp.pause)) {
+    btns[i].click();
+    inp.pause = inp.pounce = inp.confirm = false;
+  } else if (cur?.type === 'checkbox' && !(up || down) && (E.has('Enter') || E.has('NumpadEnter'))) cur.click();
+  const back = $(open).querySelector('[data-back]');
+  if (back) inp.pause = false;
+  if (E.has('NavBack') || (E.has('Escape') && back)) { if (back) back.click(); else if (open === 'pause') resume(); }
 }
 
 // ---------------- main loop ----------------
@@ -865,7 +884,8 @@ function frame(now) {
   if (state === 'title') {
     logoT += dt;
     if (Math.floor(logoT * 20) !== Math.floor((logoT - dt) * 20)) drawLogo(logoT); // the silhouettes animate at 10-20 fps; no need to repaint every frame
-    if (inp.confirm && document.activeElement?.tagName !== 'BUTTON') startRun();
+    const ae = document.activeElement;
+    if (inp.confirm && !(ae && (ae.tagName === 'BUTTON' || ae.tagName === 'INPUT'))) startRun();
   } else if (state === 'cine') {
     logoT += dt;
     if (cine) { cine.update(dt, inp, input.pad()); if (cine && cine.logoSoon) drawLogo(logoT, $('cine-logo')); }
@@ -894,8 +914,7 @@ function frame(now) {
     t0 = tick('hud', t0);
     minimap.update(game, dt);
     t0 = tick('minimap', t0);
-    if (!loreHold) updateLore(inp, dt);
-    if (inp.edges.has('Tab') || inp.edges.has('KeyN')) openMap();
+      if (inp.edges.has('Tab') || inp.edges.has('KeyN')) openMap();
     updateToasts(dt);
     if (cardT > 0) { cardT -= dt; if (cardT <= 0) $('card').classList.remove('on'); }
     if (game.perkChoices > 0 && !game.over && cardT < 2.4 && !loreHold && state === 'playing') openPerks(...(game.lastPerkSource ? [game.lastPerkSource.title, game.lastPerkSource.kicker] : []));
