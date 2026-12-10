@@ -1,4 +1,6 @@
-# Scorecard: v2-arcade
+# Scorecard
+
+These rounds were scored on the `v2-arcade` and `v2-arcade-next` branches, which are now `main`.
 
 Scores are out of 10. The evidence is screenshots from bot-driven tours (`tools/tour.mjs`, `tools/scen.mjs`, `tools/mobile.mjs`), bot balance runs (`tools/runsim.mjs`), frame timing (`tools/perf.mjs`) and offline audio renders (`tools/runaudio.mjs`, `tools/runsfx.mjs`). No human has played it yet.
 
