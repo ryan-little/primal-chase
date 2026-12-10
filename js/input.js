@@ -122,6 +122,10 @@ export class Input {
       if (up && !this.padUp) this.edges.add('NavUp');
       if (down && !this.padDown) this.edges.add('NavDown');
       this.padUp = up; this.padDown = down;
+      const left = b(14) || ax < -0.6, right = b(15) || ax > 0.6;
+      if (left && !this.padLeft) this.edges.add('NavLeft');
+      if (right && !this.padRight) this.edges.add('NavRight');
+      this.padLeft = left; this.padRight = right;
       if (edge(1)) this.edges.add('NavBack');
       for (let i = 0; i < gp.buttons.length; i++) this.padPrev[i] = b(i);
     }
