@@ -1,0 +1,95 @@
+<!doctype html><html><body>
+<script>
+// Seeded Math.random before any game module loads, so every run of this page draws the same numbers.
+window.seedRandom = (s) => { let a = s >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+seedRandom(1);
+</script>
+<script type="module">
+// Fingerprints of everything the game generates, so a refactor can be checked for identical output.
+// Driven by tools/fingerprint.mjs; results land in window.result.
+const sha = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-1', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+const enc = (s) => new TextEncoder().encode(s);
+const out = {};
+try {
+  seedRandom(1);
+  const { buildArt } = await import('../js/art2/build.js');
+  const art = buildArt();
+
+  // art: every family, with each image replaced by the hash of its pixels
+  const pix = async (img) => {
+    if (img.atlas) return sha(img.atlas.getContext('2d').getImageData(img.sx, img.sy, img.width, img.height).data);
+    return sha(img.getContext('2d').getImageData(0, 0, img.width, img.height).data);
+  };
+  const flat = async (o, seen = new Set()) => {
+    if (o === null || typeof o !== 'object') return typeof o === 'number' ? +o.toFixed(4) : o;
+    if (o instanceof HTMLCanvasElement || o.atlas) return 'img:' + o.width + 'x' + o.height + ':' + (await pix(o));
+    if (seen.has(o)) return '[cycle]';
+    seen.add(o);
+    if (Array.isArray(o)) { const a = []; for (const v of o) a.push(await flat(v, seen)); return a; }
+    const r = {};
+    for (const k of Object.keys(o).sort()) if (typeof o[k] !== 'function') r[k] = await flat(o[k], seen);
+    return r;
+  };
+  out.art = {};
+  for (const k of Object.keys(art).sort()) {
+    if (k === 'props') { for (const p of Object.keys(art.props).sort()) out.art['props.' + p] = await sha(enc(JSON.stringify(await flat(art.props[p])))); }
+    else out.art[k] = await sha(enc(JSON.stringify(await flat(art[k]))));
+  }
+
+  // UI art: icons, perk and secret cards, the logo
+  seedRandom(2);
+  const ui = await import('../js/ui-art.js');
+  out.ui = {};
+  try {
+    ui.installUI(art);
+    const st = document.documentElement.style;
+    for (let i = 0; i < st.length; i++) { const p = st[i]; if (p.startsWith('--')) out.ui['css.' + p] = await sha(enc(st.getPropertyValue(p))); }
+  } catch (e) { out.ui.install = 'ERR ' + e.message; }
+  for (const n of [...new Set([...Object.values(ui.PERK_ICON), ...Object.values(ui.SECRET_ICON), ...Object.values(ui.FEAT_ICON).flat()])].sort()) {
+    try { out.ui['icon.' + n] = await sha(enc(ui.icon(n))); } catch (e) { out.ui['icon.' + n] = 'ERR ' + e.message; }
+  }
+  for (const id of Object.keys(ui.PERK_ICON)) { try { out.ui['perk.' + id] = await sha(enc(String(ui.perkArt(id)))); } catch (e) { out.ui['perk.' + id] = 'ERR ' + e.message; } }
+  for (const id of Object.keys(ui.SECRET_ICON)) { try { out.ui['secret.' + id] = await sha(enc(String(ui.secretArt(id)))); } catch (e) { out.ui['secret.' + id] = 'ERR ' + e.message; } }
+  const logo = document.createElement('canvas'); logo.width = 480; logo.height = 200;
+  try { ui.drawLogo(logo, 0, false); out.ui.logo = await pix(logo); ui.drawLogo(logo, 1.5, true); out.ui.logoDusk = await pix(logo); } catch (e) { out.ui.logo = 'ERR ' + e.message; }
+
+  // terrain: ground types on a coarse grid and full chunk paint for a few chunks, two seeds
+  const { Terrain } = await import('../js/terrain.js');
+  out.terrain = {};
+  for (const seed of [1234, 98765]) {
+    const T = new Terrain(seed);
+    const g = new Uint8Array(160 * 160);
+    for (let j = 0; j < 160; j++) for (let i = 0; i < 160; i++) g[j * 160 + i] = T.ground((i - 80) * 53, (j - 80) * 53);
+    out.terrain['grid.' + seed] = await sha(g);
+    for (const [cx, cy] of [[0, 0], [3, -2], [-7, 5], [12, 12]]) {
+      const c = T.chunkPixels(cx, cy);
+      const parts = [];
+      for (const k of Object.keys(c).sort()) { const v = c[k]; if (v && v.buffer) parts.push(k + ':' + (await sha(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)))); else parts.push(k + ':' + JSON.stringify(v)); }
+      out.terrain[`chunk.${seed}.${cx},${cy}`] = await sha(enc(parts.join('|')));
+    }
+  }
+
+  // simulation: fixed seeds, the skilled bot, fixed timestep; a trajectory hash plus the end state
+  const { Game } = await import('../js/game.js');
+  const { makeBot } = await import('./bot.js');
+  const audio = new Proxy({}, { get: () => () => {} });
+  out.sim = {};
+  for (const seed of [11, 2024, 777]) {
+    seedRandom(seed);
+    const g = new Game(seed, art, audio, { headless: true });
+    const bot = makeBot(2);
+    const dt = 1 / 30;
+    const traj = [];
+    let f = 0;
+    while (!g.over && f < 30 * 60 * 5) {
+      if (g.perkChoices > 0) { const o = g.offerPerks(1); if (o.length) g.takePerk(o[0].id); else g.perkChoices = 0; }
+      g.update(dt, bot(g));
+      g.events.length = 0;
+      if (f % 15 === 0) traj.push([g.player.x.toFixed(2), g.player.y.toFixed(2), g.score, g.day, g.hunters.length, g.band.x?.toFixed?.(1), g.band.y?.toFixed?.(1)].join(','));
+      f++;
+    }
+    out.sim['run.' + seed] = { frames: f, day: g.day, score: g.score, cause: g.cause, over: g.over, traj: await sha(enc(traj.join(';'))), stats: await sha(enc(JSON.stringify(g.stats))) };
+  }
+} catch (e) { out.error = e.stack || String(e); }
+window.result = out;
+</script></body></html>
