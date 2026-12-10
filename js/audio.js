@@ -1,4 +1,4 @@
-// All sound is synthesized: no audio files ship with the game.
+// Every engine sound is synthesized. The only recorded audio the game ships is the opening's narration in assets/voice (played by js/cinematic.js).
 //
 // Instruments are rendered once into AudioBuffers (Karplus-Strong kora plucks, modal marimba
 // and mbira, a djembe/talking-drum kit, footsteps for every ground), then played by a
@@ -7,7 +7,7 @@
 // groove with chanting takes over.
 
 const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12);
-const D2 = 38, D3 = 50;
+const D3 = 50;
 
 // ---------------- composed material ----------------
 // Tunes are written in scale degrees (0 = tonic, 7 = the octave of a seven-note mode, 5 of a
@@ -510,7 +510,7 @@ const curve = (pts) => (t) => {
   for (let i = 1; i < pts.length; i++) if (t < pts[i][0]) { const [t0, v0] = pts[i - 1], [t1, v1] = pts[i]; return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0); }
   return pts[pts.length - 1][1];
 };
-function white(n) { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = Math.random() * 2 - 1; return a; }
+const white = noise;
 // pink (Kellet's economy filter): wind, surf, distant rumble
 function pink(n) {
   const a = new Float32Array(n); let b0 = 0, b1 = 0, b2 = 0;
@@ -608,7 +608,6 @@ function loopify(x, sr, xf = 0.5) {
   for (let i = 0; i < X; i++) { const k = i / X; o[i] = x[i] * Math.sin((k * Math.PI) / 2) + x[L + i] * Math.cos((k * Math.PI) / 2); }
   return o;
 }
-// A stereo bed: the recipe runs once per channel (decorrelated), then loops and levels.
 // A stereo bed: rendered once, looped and levelled; the right channel is the same loop half a turn on
 // (decorrelated for free, and half the render cost).
 const bed = (sr, dur, rms, fn) => {
@@ -1403,7 +1402,6 @@ export class Audio {
     this.tempo = 88;
     this.step = 0;
     this.nextTime = 0;
-    this.section = 'A';
     this.theme = 'title';
     this.playing = false;
     this.lastBird = 0;
@@ -1433,7 +1431,9 @@ export class Audio {
 
   init(offline) {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      // WebKit also reports 'interrupted' after a call, Siri or another audio app; a press brings sound back
+      const st = this.ctx.state;
+      if (st !== 'running' && st !== 'closed') this.ctx.resume().catch(() => {});
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -1479,7 +1479,7 @@ export class Audio {
 
     this.buildKit();
     this.startAmbience();
-    // render instrument notes a few per frame instead of on first use
+    // render instrument notes ahead of first use, one per frame on frames under 20 ms (see update())
     this.warm = [];
     // (ranges cover the key changes, up a fourth or down a tone)
     for (let m = 44; m <= 81; m++) this.warm.push(['kora', m]);
@@ -1516,21 +1516,14 @@ export class Audio {
     const sr = this.sr;
     const K = (this.kit = {});
     K.bass = this.buf(drum(sr, 120, 58, 0.55, 0.25, 900));
-    K.tone = this.buf(drum(sr, 260, 205, 0.3, 0.4, 2200, 0.35));
-    K.slap = this.buf(noiseHitBuf(sr, 0.12, 'bp', 2400, 2.5, 0.001, 3));
     K.shaker = this.buf(noiseHitBuf(sr, 0.07, 'hp', 6500, 0.8, 0.02, 2));
-    K.talk = this.buf((() => { // talking drum: the pitch bends up under the arm
-      const len = Math.floor(sr * 0.4), o = new Float32Array(len); let ph = 0;
-      for (let i = 0; i < len; i++) { const t = i / sr; ph += (2 * Math.PI * (170 + 90 * Math.min(1, t / 0.18))) / sr; o[i] = Math.sin(ph) * Math.exp(-t / 0.13); }
-      return normalize(o, 0.9);
-    })());
     K.udu = this.buf((() => {
       const len = Math.floor(sr * 0.35), o = new Float32Array(len); let ph = 0;
       for (let i = 0; i < len; i++) { const t = i / sr; ph += (2 * Math.PI * (95 + 70 * Math.min(1, t / 0.08))) / sr; o[i] = Math.sin(ph) * Math.exp(-t / 0.09); }
       return normalize(o, 0.9);
     })());
     K.heart = this.buf(drum(sr, 70, 42, 0.22, 0, 0));
-    // The band's own drums. The sfx share the older kit above, so these stay separate.
+    // The band's own drums. The old kit stays for the sfx (kit.bass on 'sighted') and lends udu, heart and shaker to the band below.
     const M = (this.mk = {});
     M.bass = this.buf(membrane(sr, 72, 0.45, { modes: [[1, 1, 0.13], [1.59, 0.25, 0.05]], sag: 0.3, sagT: 0.02, nAmt: 0.2, nf: 500, nd: 0.008 }));
     M.tone = this.buf(membrane(sr, 320, 0.3, { modes: [[1, 1, 0.08], [1.59, 0.5, 0.05], [2.14, 0.35, 0.04], [2.65, 0.2, 0.03]], sag: 0.05, nAmt: 0.25, nf: 1500, nd: 0.006 }));
@@ -1652,28 +1645,9 @@ export class Audio {
   rec(p, m, t, d, v, pan, k) { if (this.score) this.score.push({ p, m, t, d, v, pan, k }); }
 
   // ---------------- ambience ----------------
-  loopNoise(filterType, freq, q, gain, rate = 1) {
-    const ctx = this.ctx;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    src.loop = true;
-    src.playbackRate.value = rate;
-    const f = ctx.createBiquadFilter();
-    f.type = filterType; f.frequency.value = freq; f.Q.value = q;
-    const g = ctx.createGain();
-    g.gain.value = gain;
-    src.connect(f).connect(g).connect(this.amb);
-    src.start();
-    return { g, f };
-  }
-
   startAmbience() {
     const ctx = this.ctx;
     this.buildSfx();
-    // The update loop still sets these levels each frame; the beds that replaced them are mixed
-    // in ambTick, so they are left unconnected.
-    for (const k of ['wind', 'rainG', 'surfG', 'cricketG', 'fireG', 'stormG', 'gritG', 'cicadaG']) this[k] = ctx.createGain();
-    this.windF = ctx.createBiquadFilter();
     // fog: a soft low drone that beats slowly against itself
     this.fogG = ctx.createGain(); this.fogG.gain.value = 0;
     const fogLp = ctx.createBiquadFilter(); fogLp.type = 'lowpass'; fogLp.frequency.value = 300;
@@ -1707,7 +1681,7 @@ export class Audio {
       try {
         const w = (this.sfxWorker = new Worker(new URL(import.meta.url), { type: 'module' }));
         let left = this.sfxWarm.length;
-        w.onmessage = (e) => { const { name, rate, data } = e.data; RENDERED.set(name + '|' + rate, data); if (--left <= 0) w.terminate(); };
+        w.onmessage = (e) => { const { name, rate, data } = e.data; const key = name + '|' + rate; if (!RENDERED.has(key)) RENDERED.set(key, data); this.takes(name); const i = this.sfxWarm.indexOf(name); if (i >= 0) this.sfxWarm.splice(i, 1); if (--left <= 0) w.terminate(); };
         w.onerror = () => { w.terminate(); this.sfxWorker = null; };
         w.postMessage(this.sfxWarm.map((k) => [k, Math.min(sr, SFX[k].maxSr)]));
       } catch (e) { this.sfxWorker = null; }
@@ -1755,11 +1729,11 @@ export class Audio {
     if (!R) return null;
     const rate = Math.min(this.ctx.sampleRate, R.maxSr), key = name + '|' + rate;
     let data = RENDERED.get(key);
+    if (data && data[0].getChannelData) { this.sfxBufs.set(name, data); return data; } // AudioBuffers already built (any context can play them)
     if (!data) {
       const t0 = performance.now();
       data = [];
       for (let i = 0; i < R.n; i++) data.push(R.fn(rate));
-      RENDERED.set(key, data);
       this.sfxMs += performance.now() - t0;
     }
     b = data.map((d) => {
@@ -1767,6 +1741,7 @@ export class Audio {
       ch.forEach((c, k) => ab.getChannelData(k).set(c));
       return ab;
     });
+    RENDERED.set(key, b); // keep the AudioBuffers, not the raw arrays, so the arrays can be garbage-collected
     this.sfxBufs.set(name, b);
     return b;
   }
@@ -1819,9 +1794,7 @@ export class Audio {
   ambTick(rain, dust, heat, fog, storm) {
     const ctx = this.ctx, t = ctx.currentTime;
     const wq = this.sfxWarm;
-    if (wq.length && this.sfxWorker) { // collect what the worker has finished
-      for (let i = wq.length - 1; i >= 0; i--) if (RENDERED.has(wq[i] + '|' + Math.min(ctx.sampleRate, SFX[wq[i]].maxSr))) this.takes(wq.splice(i, 1)[0]);
-    } else if (wq.length && performance.now() - this.warmAt > 120 && t - (this.ambT ?? t) < 0.03) { this.warmAt = performance.now(); this.takes(wq.shift()); }
+    if (wq.length && !this.sfxWorker && performance.now() - this.warmAt > 120 && t - (this.ambT ?? t) < 0.03) { this.warmAt = performance.now(); this.takes(wq.shift()); }
     this.ambT = t;
     const S = (this.menu ? null : this.sc) || {};
     const night = this.menu ? 0.1 : this.night, B = this.menu ? 0 : this.biome || 0, day = 1 - night;
@@ -2269,7 +2242,7 @@ export class Audio {
     this.songTick(dt);
     const ctx = this.ctx;
     if (!this.warmed) { this.warmed = true; this.warmMore(); }
-    if (this.warm.length && dt < 0.02) { const [i, m] = this.warm.shift(); this.note(i, m); }
+    if (this.warm.length && dt < 0.045 && typeof ctx.startRendering !== 'function') { const [i, m] = this.warm.shift(); this.note(i, m); }
     const I = this.menu ? 0 : this.intensity;
     if (I >= 3) this.hotT = ctx.currentTime;
     const S = this.song();
@@ -2285,20 +2258,10 @@ export class Audio {
       this.step++;
     }
     const t = ctx.currentTime;
-    const night = this.menu ? 0.1 : this.night;
-    this.cricketG.gain.setTargetAtTime(night * 0.012 * (this.biome === 3 ? 0.3 : 1), t, 1);
-    this.rainG.gain.setTargetAtTime(this.rain * 0.35, t, 0.8);
-    this.wind.gain.setTargetAtTime(0.1 + this.rain * 0.12 + (this.dust || 0) * 0.35 + (this.biome === 4 ? 0.06 : 0), t, 1);
-    this.windF.frequency.setTargetAtTime(380 + (this.dust || 0) * 500, t, 1);
-    this.surfG.gain.setTargetAtTime(this.coast * 0.3, t, 1.5);
-    this.fireG.gain.setTargetAtTime(this.fire * 0.35, t, 0.6);
     if (this.fire > 0.1 && Math.random() < dt * 14 * this.fire) this.noiseHit(t, 2500 + Math.random() * 3000, 3, 0.02, 0.2 * this.fire, this.amb);
     // weather beds
     const wxOn = !this.menu;
     const rain = wxOn ? this.rain : 0, dust = wxOn ? this.dust || 0 : 0, heat = wxOn ? this.heat || 0 : 0, fog = wxOn ? this.fog || 0 : 0, storm = wxOn ? this.storm || 0 : 0;
-    this.stormG.gain.setTargetAtTime(storm * 0.5, t, 1.5);
-    this.gritG.gain.setTargetAtTime(dust * 0.07, t, 1);
-    this.cicadaG.gain.setTargetAtTime(heat * (1 - this.night) * 0.4, t, 2);
     this.fogG.gain.setTargetAtTime(fog * 0.05, t, 2);
     const nyq = Math.min(18000, ctx.sampleRate / 2 - 100);
     this.wx.frequency.setTargetAtTime(Math.max(1400, nyq * (1 - 0.8 * fog) * (1 - 0.65 * dust) * (1 - 0.3 * rain)), t, 1.5);
@@ -2901,7 +2864,7 @@ export class Audio {
   cue(kind) {
     if (!this.ctx || !this.mk) return;
     if (kind === 'death') this.dead = true;
-    if (kind === 'start') this.dead = false;
+    if (kind === 'start') { this.dead = false; this.sc = null; } // a new run: forget the last run's scene
     const ctx = this.ctx, S = this.song(), M = MODE[S.mode], T = S.tonic + (this.sec.xp || 0);
     const d = this.stepDur(), now = ctx.currentTime + 0.01;
     let t = now;
@@ -3078,7 +3041,7 @@ export class Audio {
   // Every cue draws a different take each time (never the same twice running) with a little
   // pitch spread, so nothing machine-guns.
   play(name, opts = {}) {
-    if (!this.ctx || this.muted || !this.sfxBufs) return;
+    if (!this.ctx || this.muted || this.held || !this.sfxBufs) return;
     const t = this.ctx.currentTime + 0.005;
     const v = opts.vol ?? 1;
     const P = opts.pan !== undefined ? { pan: opts.pan, dist: Math.max(0, 1 - v) * 0.85 } : {};
@@ -3224,18 +3187,5 @@ export class Audio {
   // A tuned tine (pre-rendered), standing in for the old oscillator bell. dec < 1 damps it.
   bell(t, midi, vel, dec = 1) {
     this.fx('ui_tine', t, vel * 1.3, { rate: Math.pow(2, (midi - 81) / 12), jit: 0, verb: 0.15, lp: dec < 1 ? 3000 : 0 });
-  }
-
-  // The old voice helpers, kept for anything outside that still calls them.
-  growl(t, dur, vel, hurt = false, pitch = 1) {
-    this.fx(hurt ? 'cat_yowl' : 'cat_growl', t, vel * 0.5, { rate: pitch });
-  }
-
-  squeal(t, dur, f0 = 1400) {
-    this.fx('an_squeal', t, 0.4, { rate: f0 / 1300 });
-  }
-
-  shout(t, vel, pitch) {
-    this.fx('call_search', t, vel * 0.6, { rate: pitch, pan: rnd(-0.3, 0.3), verb: 0.25 });
   }
 }
