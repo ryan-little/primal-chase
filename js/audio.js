@@ -1479,7 +1479,7 @@ export class Audio {
 
     this.buildKit();
     this.startAmbience();
-    // render instrument notes ahead of first use, one per frame on frames under 20 ms (see update())
+    // render instrument notes ahead of first use, one per frame on frames under 45 ms in a live context (see update())
     this.warm = [];
     // (ranges cover the key changes, up a fourth or down a tone)
     for (let m = 44; m <= 81; m++) this.warm.push(['kora', m]);
