@@ -55,12 +55,21 @@ function say(text) {
 // The narration proper: recorded lines in assets/voice (made with tools/voicegen.py), one file per
 // spoken line in order. If a file won't play, the browser's speech voice reads the line instead.
 let LINE = null;
+const voiceUrl = (i) => 'assets/voice/' + String(i).padStart(2, '0') + '.mp3';
+const READY = new Map(); // file index -> an Audio already loading, so a line starts on time on a cold cache
+function prefetch(i) {
+  if (i > SPOKEN + 1 || READY.has(i)) return;
+  const a = new Audio(); a.preload = 'auto'; a.src = voiceUrl(i); READY.set(i, a);
+}
 function speak(i, text, vol = 1) {
   hush();
-  const a = new Audio('assets/voice/' + String(i).padStart(2, '0') + '.mp3');
+  const a = READY.get(i) || new Audio(voiceUrl(i));
+  READY.delete(i); // each element plays once
+  prefetch(i + 1); // the next line gets this whole line to load
   a.volume = Math.max(0, Math.min(1, vol));
   LINE = a;
   const fallback = () => { if (LINE === a) { LINE = null; say(text); } };
+  if (a.error) { fallback(); return; } // the prefetch already failed, so its 'error' event is gone
   a.addEventListener('error', fallback);
   a.play().catch(fallback);
 }
@@ -68,6 +77,7 @@ function hush() {
   if (LINE) { LINE.pause(); LINE = null; }
   say('');
 }
+function release(v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); } // drop the film's download and decoder now, not at GC
 if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { VOICE = pickVoice(); };
 
 export class Cinematic {
@@ -89,13 +99,18 @@ export class Cinematic {
     this.skipAsked = false;
     const touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
     this.skipEl.textContent = touch ? 'Tap to skip' : 'Press any key to skip';
-    if (touch) this.el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { e.preventDefault(); this.skipAsked = true; } });
+    if (touch) {
+      this.el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') e.preventDefault(); });
+      // a touch counts as a user gesture only when the finger lifts, so begin or skip then; otherwise the first line and the film are refused
+      this.el.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') this.skipAsked = true; });
+    }
   }
 
   start() {
     this.el.classList.remove('hidden');
     this.layer.root.classList.add('cine'); // the opening comes up out of black, not out of the title's poster
     this.layer.show();
+    if (this.voice) prefetch(0);
     // the footage: one film (tools/opening.mjs), held on its first, black, frame until the start
     if (this.layer.enabled) {
       const v = (this.film = document.createElement('video'));
@@ -103,8 +118,11 @@ export class Cinematic {
       v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = 'auto';
       v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.disableRemotePlayback = true;
       v.src = 'assets/clips/opening.mp4';
-      v.addEventListener('error', () => { this.film = null; v.remove(); }); // no film: the poster and the lines carry it
+      v.addEventListener('error', () => { this.film = null; v.remove(); }); // no film: the lines carry on alone, over the dark backdrop (the poster stays hidden while .cine is on)
       this.layer.root.appendChild(v);
+      // a hidden tab freezes the frame loop; hold the film with it (Firefox/Zen keep muted video running in the background)
+      this.onHide = () => { if (document.hidden && this.film) this.film.pause(); };
+      document.addEventListener('visibilitychange', this.onHide);
       this.roll();
     }
   }
@@ -114,7 +132,13 @@ export class Cinematic {
     const v = this.film;
     if (!v) return;
     this.blocked = false;
-    v.play().catch((err) => { if (err && err.name === 'NotAllowedError') this.blocked = true; });
+    v.play().catch((err) => {
+      if (!err || err.name !== 'NotAllowedError') return;
+      // before the first press: hold at the start for it. After it the browser still won't run the film,
+      // so drop it and let the lines carry on (as the stall path does) rather than asking again forever
+      if (!this.begun) this.blocked = true;
+      else if (this.film === v) { this.film = null; v.remove(); }
+    });
   }
 
   setLine(text, cls = '') {
@@ -171,7 +195,7 @@ export class Cinematic {
     let v = this.film;
     if (v && !v.ended && this.t < BLACK) {
       if (v.currentTime > (this.lastFT ?? -1)) { this.lastFT = v.currentTime; this.stuck = 0; }
-      else if ((this.stuck = (this.stuck || 0) + dt) > 2.5) { this.film = null; v.remove(); v = null; }
+      else if ((this.stuck = (this.stuck || 0) + dt) > 2.5) { this.film = null; release(v); v = null; }
       else if (v.paused && !this.blocked && (this.nudgeT = (this.nudgeT || 0) - dt) <= 0) { this.nudgeT = 0.5; this.roll(); }
     }
     if (v && !v.ended && !v.error && !v.paused && v.readyState >= 2 && v.currentTime < BLACK) this.t = Math.max(v.currentTime, this.t - 0.1);
@@ -201,12 +225,14 @@ export class Cinematic {
     if (this.done) return;
     this.done = true;
     hush();
+    READY.clear();
+    if (this.onHide) document.removeEventListener('visibilitychange', this.onHide);
     if (this.song) this.song(0);
     clearTimeout(this.lineT);
     this.el.classList.add('out');
     this.layer.root.classList.remove('cine');
     const v = this.film;
-    if (v) { this.film = null; v.style.transition = 'opacity 1.2s ease-in-out'; v.style.opacity = '0'; setTimeout(() => { v.pause(); v.remove(); }, 1900); } // a skip lets the title's clips come up through it
+    if (v) { this.film = null; v.style.transition = 'opacity 1.2s ease-in-out'; v.style.opacity = '0'; setTimeout(() => release(v), 1900); } // a skip lets the title's clips come up through it
     setTimeout(() => this.el.classList.add('hidden'), 1900); // the title comes up out of the black
     this.onDone();
   }
