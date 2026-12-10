@@ -53,8 +53,6 @@ export class Renderer {
     this.pops = [];
     this.rainDrops = [];
     this.dustMotes = [];
-    this.flashT = 0;
-    this.hurtT = 0;
     this.reducedMotion = false;
     this.resize();
   }
@@ -105,7 +103,6 @@ export class Renderer {
       else if (kind === 'sweat') p = { x: x + (Math.random() - 0.5) * 8, y, z: 18, vx: (Math.random() - 0.5) * 10, vy: 0, vz: 10 + s * 10, life: 0.5, col: P.cool, size: 1, grav: 60, drag: 1 };
       else if (kind === 'steam') p = { x: x + (Math.random() - 0.5) * 6, y, z: 2, vx: (Math.random() - 0.5) * 4, vy: 0, vz: 10 + s * 8, life: 1.6, col: '#d8d4cc', size: 2, grav: -3, drag: 1 };
       else if (kind === 'smoke') p = { x: x + (Math.random() - 0.5) * 6, y, z: 8, vx: (Math.random() - 0.5) * 6 + 8, vy: 0, vz: 12 + s * 10, life: 1.8, col: s < 0.5 ? '#5a524b' : '#6e665d', size: 3, grav: -2, drag: 0.5 };
-      else if (kind === 'feather') p = { x, y, z: 30, vx: Math.cos(a) * 20 * s, vy: 0, vz: 10 * s, life: 1.5, col: P.inkSoft, size: 1, grav: 12, drag: 1 };
       this.parts.push(p);
     }
   }
@@ -118,7 +115,6 @@ export class Renderer {
     const t = game.time;
     const S = 1; // drawing happens at art resolution; the presenter scales it up
     const Q = Math.round;
-    this.Q = Q;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
@@ -192,13 +188,22 @@ export class Renderer {
 
     // scorched ground
     if (game.burnt.size) {
-      for (const b of game.burnt.values()) {
+      const i0 = Math.floor((cx - 8) / 8), i1 = Math.floor((cx + w) / 8);
+      const j0 = Math.floor((cy - 8) / 8), j1 = Math.floor((cy + h) / 8);
+      const drawBurnt = (b) => {
         const X = b.x - 4 - cx, Y = b.y - 4 - cy;
-        if (X < -8 || Y < -8 || X > w || Y > h) continue;
+        if (X < -8 || Y < -8 || X > w || Y > h) return;
         ctx.fillStyle = 'rgba(38,32,28,0.82)';
         ctx.fillRect(Q(X), Q(Y), 8, 8);
         if (((b.x * 7 + b.y * 3) & 15) === 0) { ctx.fillStyle = P.ash3; ctx.fillRect(Q(X + 3), Q(Y + 2), 1, 1); }
-      }
+      };
+      if (game.burnt.size > (i1 - i0 + 1) * (j1 - j0 + 1)) {
+        // many burnt cells: walk the visible fire-cell grid instead (same key as fkey)
+        for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+          const b = game.burnt.get(i * 100003 + j);
+          if (b) drawBurnt(b);
+        }
+      } else for (const b of game.burnt.values()) drawBurnt(b);
     }
     // lightning about to land here
     for (const st of game.weather.strikes) {
@@ -273,6 +278,8 @@ export class Renderer {
     if (game.band.mode === 'search') {
       const b = game.band;
       ctx.strokeStyle = 'rgba(127,214,224,0.25)';
+      ctx.lineWidth = 1;
+      ctx.lineDashOffset = 0;
       ctx.setLineDash([2, 4]);
       ctx.beginPath();
       ctx.ellipse(Q(b.searchX - cx), Q(b.searchY - cy), b.searchR, b.searchR * 0.6, 0, 0, TAU);
@@ -292,6 +299,7 @@ export class Renderer {
     for (let gy = y0; gy <= y1 + 1; gy++) for (let gx = x0; gx <= x1; gx++) {
       const pc = W.props.get(W.key(gx, gy));
       if (pc && pc.grass) for (const gr of pc.grass) {
+        if (W.burnt.size && W.burnt.has(W.fkey(gr.x, gr.y))) continue; // scorched: no cover left
         const X = gr.x - cx, Y = gr.y - cy;
         if (X > -12 && X < w + 12 && Y > -4 && Y < h + 24) list.push({ y: gr.y, k: 11, o: gr });
       }
@@ -645,6 +653,7 @@ export class Renderer {
       while (this.rainDrops.length < n) this.rainDrops.push({ x: Math.random() * w, y: Math.random() * h, s: 0.6 + Math.random() * 0.6 });
       this.rainDrops.length = n;
       ctx.strokeStyle = 'rgba(190,210,230,0.5)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
       for (const d of this.rainDrops) {
         d.y += 260 * d.s * dt; d.x -= 60 * d.s * dt;

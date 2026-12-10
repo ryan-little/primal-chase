@@ -1,7 +1,7 @@
 // Puts the low-resolution world on screen. The world is drawn once per frame at its native
 // pixel-art size, then scaled up here on the GPU with a sub-pixel offset, so the camera glides
-// while the art stays crisp. WebGL (asking for the high-performance GPU) when available,
-// otherwise a single Canvas 2D drawImage.
+// while the art stays crisp. A single Canvas 2D drawImage; a WebGL path (asking for the
+// high-performance GPU) is kept behind Presenter.useGL, which is off, so no GL context is made.
 
 const VS = `attribute vec2 p; uniform vec4 r; varying vec2 uv;
 void main() { uv = vec2(p.x, 1.0 - p.y) * r.zw + r.xy; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
@@ -12,17 +12,23 @@ export class Presenter {
   constructor(el) {
     this.el = el;
     this.mode = '2d';
-    const opts = { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false,
-      preserveDrawingBuffer: false, powerPreference: 'high-performance', desynchronized: true };
-    // prove WebGL works on a scratch canvas first; a canvas can only ever hold one context type
-    let ok = false;
-    try {
-      const probe = document.createElement('canvas');
-      const pg = probe.getContext('webgl', opts);
-      if (pg) { this.initGL(pg); ok = true; pg.getExtension('WEBGL_lose_context')?.loseContext(); }
-    } catch { ok = false; }
-    if (ok && Presenter.useGL && !/swiftshader|software|llvmpipe/i.test(this.gpu || '')) {
-      try { this.initGL(el.getContext('webgl', opts)); this.mode = 'webgl'; } catch { this.mode = '2d'; }
+    if (Presenter.useGL) {
+      const opts = { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false,
+        preserveDrawingBuffer: false, powerPreference: 'high-performance', desynchronized: true };
+      // prove WebGL works on a scratch canvas first; a canvas can only ever hold one context type
+      let ok = false;
+      try {
+        const probe = document.createElement('canvas');
+        const pg = probe.getContext('webgl', opts);
+        if (pg) { this.initGL(pg); ok = true; pg.getExtension('WEBGL_lose_context')?.loseContext(); }
+      } catch { ok = false; }
+      if (ok && !/swiftshader|software|llvmpipe/i.test(this.gpu || '')) {
+        try {
+          this.initGL(el.getContext('webgl', opts)); this.mode = 'webgl';
+          el.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
+          el.addEventListener('webglcontextrestored', () => { this.lost = false; this.initGL(this.el.getContext('webgl')); });
+        } catch { this.mode = '2d'; }
+      }
     }
     this.gl = this.mode === 'webgl' ? this.gl : null;
     if (this.mode === '2d') {
@@ -61,9 +67,6 @@ export class Presenter {
     this.gl = gl;
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-    if (gl.canvas !== this.el) return;
-    el.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
-    el.addEventListener('webglcontextrestored', () => { this.lost = false; this.initGL(this.el.getContext('webgl')); });
   }
 
   // Show `src` (the art-resolution buffer) so that buffer pixel (fx, fy) lands at the

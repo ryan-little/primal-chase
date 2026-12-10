@@ -4,10 +4,10 @@
 import { hash2, rng } from './util.js';
 import { P } from './palette.js';
 import { canvas } from './art.js';
-import { Terrain, G, B, GROUND_INFO, CHUNK, FACE, isWaterType, BIOME_NAMES } from './terrain.js';
+import { Terrain, G, B, GROUND_INFO, CHUNK, FACE, isWaterType } from './terrain.js';
 import { landmarkForCell, CELL } from './secrets.js';
 
-export { G, B, GROUND_INFO, CHUNK, BIOME_NAMES };
+export { G, GROUND_INFO, CHUNK };
 
 // Which props grow where: [ground, biome or -1 for any, [[threshold, kind], ...]] (first match wins)
 const FLORA = [
@@ -57,7 +57,7 @@ export class World {
       try {
         this.worker = new Worker(new URL('./terrain-worker.js', import.meta.url), { type: 'module' });
         this.worker.onmessage = (e) => this.receive(e.data);
-        this.worker.onerror = () => { this.useWorker = false; };
+        this.worker.onerror = () => { this.useWorker = false; this.pending.clear(); };
         this.useWorker = true;
       } catch { this.useWorker = false; }
     }
@@ -91,7 +91,7 @@ export class World {
     const ctx = c.getContext('2d');
     ctx.putImageData(new ImageData(d.rgba, S, S), 0, 0);
     this.decals(ctx, cx, cy, d.types);
-    return { cx, cy, img: c, types: d.types, lv: d.lv, biomes: d.biomes, used: performance.now() };
+    return { cx, cy, img: c, types: d.types, lv: d.lv, biomes: d.biomes };
   }
 
   buildSync(cx, cy) {
@@ -111,14 +111,13 @@ export class World {
   }
 
   get(cx, cy) {
-    const c = this.chunks.get(this.key(cx, cy));
-    if (!c && this.ready.length) this.flush(6);
-    if (c) { c.used = performance.now(); return c; }
+    const k = this.key(cx, cy);
+    let c = this.chunks.get(k);
+    if (!c && this.ready.length) { this.flush(6); c = this.chunks.get(k); }
+    if (c) return c;
     this.request(cx, cy);
     return null;
   }
-
-  peek(cx, cy) { return this.chunks.get(this.key(cx, cy)); }
 
   // Queue painting around a point, nearest first; keep the worker a little busy, never flooded.
   ensure(x, y, rx, ry, sync = false) {
@@ -226,7 +225,7 @@ export class World {
         const wx = ox + gx, wy = oy + gy;
         const jx = ox + gx + Math.floor(hash2(wx, wy, this.seed + 9) * 16);
         const jy = oy + gy + Math.floor(hash2(wx, wy, this.seed + 19) * 16);
-        const g = this.typeAt(jx, jy);
+        const g = this.baseTypeAt(jx, jy);
         if (g === G.SHALLOW || g === G.DEEP) waterPts.push(jx, jy);
         if (Math.abs(jx) < 60 && Math.abs(jy) < 60) continue;
         if (this.landmarkNear(jx, jy, 70)) continue;
@@ -246,7 +245,7 @@ export class World {
         let def = arr[vi];
         if (def.rare && hash2(wx, wy, this.seed + 49) > 0.25) def = arr[(vi + 1) % arr.length];
         // big props shouldn't sit on a cliff face
-        if (def.solid && this.typeAt(jx, jy + 4) === G.CLIFF) continue;
+        if (def.solid && this.baseTypeAt(jx, jy + 4) === G.CLIFF) continue;
         props.push({
           kind, def, x: jx, y: jy,
           shade: def.shade || 0, solid: def.solid || 0, solidW: def.solidW || 0, flat: !!def.flat,
@@ -267,7 +266,7 @@ export class World {
       for (let gx = 0; gx < CHUNK; gx += 7) {
         const wx = ox + gx, wy = oy + gy;
         const jx = wx + Math.floor(hash2(wx, wy, this.seed + 71) * 7), jy = wy + Math.floor(hash2(wx, wy, this.seed + 72) * 7);
-        if (this.typeAt(jx, jy) !== G.TALL) continue;
+        if (this.baseTypeAt(jx, jy) !== G.TALL) continue;
         grass.push({ x: jx, y: jy, v: TG.clumps[Math.floor(hash2(wx, wy, this.seed + 73) * TG.clumps.length)], ph: hash2(wx, wy, this.seed + 74) * 6 });
       }
     }
@@ -306,6 +305,10 @@ export class World {
 
   typeAt(x, y) {
     if (this.burnt.size && this.burnt.has(this.fkey(x, y))) return G.ASH;
+    return this.baseTypeAt(x, y);
+  }
+  // terrain as generated, ignoring fire damage (props must be a pure function of seed and position)
+  baseTypeAt(x, y) {
     const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK);
     const c = this.chunks.get(this.key(cx, cy));
     if (!c) return this.T.ground(x, y);

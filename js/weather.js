@@ -8,7 +8,6 @@ import { G } from './terrain.js';
 const FCELL = 8;
 export const FIRE_DAY = 7;
 const FLAMMABLE = new Set([G.GRASS, G.TALL, G.LUSH, G.LEAF]);
-export const WEATHER_NAMES = { clear: 'Clear', rain: 'Rain', storm: 'Thunderstorm', heat: 'Heatwave', dust: 'Dust storm', fog: 'Fog' };
 
 export function installWeather(Game) {
   const P = Game.prototype;
@@ -46,8 +45,9 @@ export function installWeather(Game) {
     const w = this.weather, c = this.clock, p = this.player;
     // dawn fog, midday heat
     w.fogT = w.fogDawn && (c > 0.985 || c < 0.13) ? 1 : 0;
+    const heatWas = w.heatT;
     w.heatT = w.heatDay && c > 0.18 && c < 0.56 ? 1 : 0;
-    if (w.heatT && w.heat < 0.05) this.emit('weather', { kind: 'heat' });
+    if (w.heatT && !heatWas && w.heat < 0.05) this.emit('weather', { kind: 'heat' });
     // afternoon/evening events
     w.next -= dt;
     if (w.kind === 'clear' && w.next <= 0) {
@@ -205,4 +205,3 @@ export function installWeather(Game) {
   };
 }
 
-export { FCELL };

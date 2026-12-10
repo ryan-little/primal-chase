@@ -10,7 +10,6 @@ export const G = {
   ASH: 9, DUNE: 10, SALT: 11, BEACH: 12, SEA: 13, LEAF: 14, BASALT: 15, CLIFF: 16,
 };
 export const B = { SAVANNA: 0, WOODLAND: 1, WETLAND: 2, DESERT: 3, HIGHLAND: 4, VOLCANIC: 5, COAST: 6 };
-export const BIOME_NAMES = ['Savanna', 'Mopane woodland', 'Wetlands', 'Red desert', 'Highlands', 'Ashlands', 'Coast'];
 
 export const GROUND_INFO = [
   // speed, prints (how well the trail reads), heat per second (scaled by sun on land), name
@@ -79,9 +78,9 @@ export class Terrain {
     const key = (bx + 32768) * 65536 + (by + 32768);
     let blk = this.cache.get(key);
     if (!blk) {
-      if (this.cache.size > 700) {
+      if (this.cache.size > 300) {
         let n = 0;
-        for (const k of this.cache.keys()) { this.cache.delete(k); if (++n > 200) break; }
+        for (const k of this.cache.keys()) { this.cache.delete(k); if (++n >= 100) break; }
       }
       blk = { v: new Float32Array(32 * 32 * 6), f: new Uint8Array(32 * 32) };
       this.cache.set(key, blk);
