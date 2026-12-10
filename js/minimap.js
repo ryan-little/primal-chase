@@ -65,7 +65,7 @@ export class Minimap {
     // unexplored land: dark hide with a faint stitch grid
     ctx.fillStyle = '#21170f';
     const step = big ? Math.max(8, Math.round(scale * 4)) : 12;
-    for (let y = step / 2; y < H; y += step) for (let x = ((y / step) % 2) * step / 2; x < W; x += step) ctx.fillRect(Math.round(x), Math.round(y), big ? 2 : 2, big ? 2 : 2);
+    for (let y = step / 2; y < H; y += step) for (let x = ((y / step) % 2) * step / 2; x < W; x += step) ctx.fillRect(Math.round(x), Math.round(y), 2, 2);
     const cellsW = Math.ceil(W / scale / 2) + 1, cellsH = Math.ceil(H / scale / 2) + 1;
     const ci = Math.floor(cx / CELLPX), cj = Math.floor(cy / CELLPX);
     const fx = (cx / CELLPX - ci) * scale, fy = (cy / CELLPX - cj) * scale;
