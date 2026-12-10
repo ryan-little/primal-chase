@@ -1,6 +1,7 @@
-// Pre-recorded gameplay behind the title and the opening: two muted <video>s that cross-dissolve,
+// Pre-recorded gameplay behind the title: two muted <video>s that cross-dissolve,
 // over a still poster that shows whenever video can't play (autoplay refused, low-power mode,
 // Save-Data, reduced motion, a codec the device lacks). Clips come from tools/clips.mjs.
+// The opening (js/cinematic.js) plays its own pre-cut film in this same layer, and shows the poster only when video is off entirely.
 
 const DIR = 'assets/clips/';
 export const CLIPS = ['dawn', 'drink', 'band', 'heat', 'rest', 'camp', 'night', 'chase', 'hunt', 'feast', 'pride', 'stampede', 'secret', 'storm', 'fire'];
@@ -15,7 +16,7 @@ export class ClipLayer {
     this.onNearEnd = null; // (secondsLeft) => void, for the title reel
     const conn = navigator.connection;
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.enabled = !(conn && conn.saveData) && !reduce && !!document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"');
+    this.enabled = !(conn && conn.saveData) && !reduce && !!document.createElement('video').canPlayType('video/mp4; codecs="avc1.64002A"');
     root.classList.toggle('still', !this.enabled); // no video at all: the poster is all there is to show
     for (const v of this.vids) {
       v.muted = true; v.defaultMuted = true; v.playsInline = true; v.loop = false;
@@ -26,7 +27,6 @@ export class ClipLayer {
       });
       // nothing queued in time: hold on this clip rather than freezing on its last frame
       v.addEventListener('ended', () => { if (v === this.cur) { v.currentTime = 0; v.play().catch(() => {}); } });
-      v.addEventListener('error', () => { if (v === this.cur) this.root.classList.remove('live'); });
     }
     document.addEventListener('visibilitychange', () => {
       if (!this.cur || this.root.classList.contains('hidden')) return;
@@ -71,7 +71,6 @@ export class ClipLayer {
             old.classList.remove('top');
             setTimeout(() => { if (tok === this.token && old !== this.cur) { old.classList.remove('on'); old.pause(); } }, fade * 1000 + 60);
           }
-          this.root.classList.add('live');
           if (onShown) onShown();
         };
         // wait for a real frame so the dissolve never fades in a blank
@@ -80,7 +79,6 @@ export class ClipLayer {
         if (tok !== this.token) return;
         // the browser blocks autoplay until the player interacts (e.g. Firefox/Zen "block audio and video")
         if (err && err.name === 'NotAllowedError') this.blocked = true;
-        if (!old) this.root.classList.remove('live');
       });
     };
     if (v.readyState >= 1) seekAndGo(); else v.addEventListener('loadedmetadata', seekAndGo, { once: true });
@@ -100,7 +98,6 @@ export class ClipLayer {
     this.onNearEnd = null;
     this.cur = null;
     this.root.classList.add('hidden');
-    this.root.classList.remove('live');
     for (const v of this.vids) { v.pause(); v.classList.remove('on', 'top'); }
   }
 }
@@ -119,7 +116,7 @@ export class TitleReel {
     }
     return (this.last = this.order.shift());
   }
-  // From whatever is on screen (the opening's last shot, if any), keep cutting to fresh clips.
+  // From whatever is on screen if anything, keep cutting to fresh clips.
   start() {
     const L = this.layer;
     L.show();
