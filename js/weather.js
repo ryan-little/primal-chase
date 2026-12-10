@@ -96,7 +96,7 @@ export function installWeather(Game) {
         w.flash = 1;
         this.emit('strike', { x: s.x, y: s.y });
         if (dist(s.x, s.y, p.x, p.y) < 20) this.hurtPlayer(28, s.x, s.y, 'lightning');
-        for (const h of this.hunters) if (h.down <= 0 && dist(s.x, s.y, h.x, h.y) < 20) { h.down = 5; this.addScore(200, 'STRUCK', h.x, h.y - 40, '#ffffff', 0.3); }
+        for (const h of this.hunters) if (h.down <= 0 && dist(s.x, s.y, h.x, h.y) < 20) { h.down = 5; h.windup = 0; this.addScore(200, 'STRUCK', h.x, h.y - 40, '#ffffff', 0.3); }
         if (this.r() < 0.7) this.ignite(s.x, s.y);
       }
     }
@@ -196,7 +196,7 @@ export function installWeather(Game) {
       }
       for (const q of this.prey) if (q.state !== 'flee' && this.fireNear(q.x, q.y, 60)) { q.state = 'flee'; q.fleeT = 0; q.tx = q.x - Math.cos(w.windA) * 50; q.ty = q.y - Math.sin(w.windA) * 50; }
       for (const h of this.hunters) {
-        if (h.down <= 0 && this.fire.has(this.fkey(h.x, h.y))) { h.down = 3; h.burnt = true; }
+        if (h.down <= 0 && this.fire.has(this.fkey(h.x, h.y))) { h.down = 3; h.windup = 0; h.burnt = true; }
       }
       const pf = this.fire.has(this.fkey(p.x, p.y));
       if (pf) this.hurtPlayer(6, p.x - p.vx, p.y - p.vy, 'fire');
@@ -204,4 +204,3 @@ export function installWeather(Game) {
     this.fireAlarm = this.fireNear(p.x, p.y, 140);
   };
 }
-

@@ -148,7 +148,8 @@ function bestLine() {
 const clipLayer = new ClipLayer($('clips'));
 const reel = new TitleReel(clipLayer);
 // autoplay was refused: the first key or tap on the title gets the footage going
-for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => { if (!cine) clipLayer.unblock(); }, true);
+// a touch grants the browser's user activation on lift, a mouse or key on press: try on both
+for (const ev of ['keydown', 'pointerdown', 'pointerup']) addEventListener(ev, () => { if (!cine) clipLayer.unblock(); }, true);
 function toTitle() {
   state = 'title';
   document.body.classList.remove('playing');
@@ -239,11 +240,11 @@ function updateLore(inp, dt) {
 }
 $('lore').addEventListener('click', () => { if (loreHold && loreGrace <= 0) hideLore(); });
 $('btn-settings').onclick = () => { click(); returnTo = 'title'; show('settings'); };
-$('btn-resume').onclick = () => { click(); resume(); };
+$('btn-resume').onclick = () => { resume(); click(); };
 $('btn-pause-how').onclick = () => { click(); returnTo = 'pause'; show('how'); };
 $('btn-pause-settings').onclick = () => { click(); returnTo = 'pause'; show('settings'); };
 $('btn-pause-journal').onclick = () => { click(); returnTo = 'pause'; renderJournal(); show('journal'); };
-$('btn-quit').onclick = () => { click(); game.die('quit'); game.cause = 'You lay down in the grass and let them come.'; resume(); };
+$('btn-quit').onclick = () => { game.die('quit'); game.cause = 'You lay down in the grass and let them come.'; resume(); click(); };
 $('btn-again').onclick = () => { click(); startRun(); };
 $('btn-title').onclick = () => { click(); daily = false; if (game) { game.world.destroy(); game = null; } toTitle(); };
 $('btn-share').onclick = () => {
@@ -293,6 +294,7 @@ function syncAudio() {
   const c = audio.ctx;
   if (!c) return;
   const want = state !== 'paused' && !document.hidden;
+  audio.held = !want; // cues made while the context is held would otherwise all fire on resume
   if (!want && c.state === 'running') c.suspend();
   else if (want && c.state === 'suspended') c.resume();
 }
@@ -311,6 +313,7 @@ function pause() {
 }
 function resume() {
   state = 'playing';
+  audio.held = false; // so the click that resumes still sounds
   audio.setMuffle(false);
   show(null);
 }
@@ -914,7 +917,7 @@ function frame(now) {
     t0 = tick('hud', t0);
     minimap.update(game, dt);
     t0 = tick('minimap', t0);
-      if (inp.edges.has('Tab') || inp.edges.has('KeyN')) openMap();
+    if (inp.edges.has('Tab') || inp.edges.has('KeyN')) openMap();
     updateToasts(dt);
     if (cardT > 0) { cardT -= dt; if (cardT <= 0) $('card').classList.remove('on'); }
     if (game.perkChoices > 0 && !game.over && cardT < 2.4 && !loreHold && state === 'playing') openPerks(...(game.lastPerkSource ? [game.lastPerkSource.title, game.lastPerkSource.kicker] : []));

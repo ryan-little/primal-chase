@@ -1,2 +1,2 @@
-// The bot now lives in the game (it plays the title-screen demo).
+// The scripted balance and tour bot lives in js/bot.js; tools import it through this re-export. The game itself never loads it.
 export * from '../js/bot.js';

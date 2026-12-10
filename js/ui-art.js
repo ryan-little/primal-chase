@@ -756,9 +756,11 @@ export function spr(x, C, f, ax, ay, flip = false) {
 
 // ---------------------------------------------------------------- install
 // one art pixel = a whole number of device pixels, about 2 CSS px; kept true across browser zoom and monitor moves
-let pxMQ = null;
+let pxMQ = null, pxDpr = 0;
 export function updatePx() {
   const dpr = window.devicePixelRatio || 1;
+  if (dpr === pxDpr) return; // resize fires constantly while dragging; only a new ratio matters
+  pxDpr = dpr;
   const v = (Math.max(1, Math.round(2 * dpr)) / dpr) + 'px';
   if (root.style.getPropertyValue('--px') !== v) root.style.setProperty('--px', v);
   // the ratio can change with no resize (dragging to a monitor with another scale): watch the current one

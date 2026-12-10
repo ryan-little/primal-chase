@@ -137,7 +137,7 @@ export class Cinematic {
       // before the first press: hold at the start for it. After it the browser still won't run the film,
       // so drop it and let the lines carry on (as the stall path does) rather than asking again forever
       if (!this.begun) this.blocked = true;
-      else if (this.film === v) { this.film = null; v.remove(); }
+      else if (this.film === v) { this.film = null; release(v); }
     });
   }
 

@@ -4,7 +4,7 @@
 //
 // Coordinates: origin at the anchor on the ground, x right, y down (heights are negative).
 // Light comes from above and a little to the left (props are mirrored at random in the game).
-import { Pix, cropAnim, lerp, clamp, TAU } from './pix.js';
+import { Pix, cropAnim, lerp, clamp, TAU, clearScratch } from './pix.js';
 import { P2, addColors, addRamp } from './pal.js';
 import { rng, clump, drawClumps, strand, blade } from './flora.js';
 
@@ -35,10 +35,9 @@ const F = (fn, o = {}) => ({ k: 'f', fn, ...o });
 
 // Start and end every scene on a blank shared scratch canvas: a smooth shape (blob/curve) can overshoot
 // the area Pix.flush wipes, and a ghost left there would show up in a later, bigger stage.
+// (a 240 x 240 stage at ss 3 is 720 px; flushing an ink rect over it wiped 248 * 3 plus a 2 px pad = 750)
 function wipeScratch() {
-  const p = new Pix(240, 240, 0, 0, { ss: 3 });
-  p.rect(-4, -4, 248, 248, 'ink');
-  p.flush();
+  clearScratch(720, 750);
 }
 
 function scene([side, up, down], layers, def, { ss = 3, frames = FR } = {}) {

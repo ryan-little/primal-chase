@@ -70,6 +70,16 @@ function scratch(w, h) {
   return SX;
 }
 
+// Make the shared scratch at least need x need and blank its top-left wipe x wipe (finishing whatever is still drawing on it), the
+// same result as covering it with a shape and flushing, without the readback.
+export function clearScratch(need, wipe = need) {
+  if (OWNER) OWNER.flush();
+  OWNER = null;
+  scratch(need, need);
+  SX.setTransform(1, 0, 0, 1, 0, 0);
+  SX.clearRect(0, 0, wipe, wipe);
+}
+
 export function canvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
