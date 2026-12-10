@@ -2,7 +2,7 @@
 // You are faster; they never tire. Heat is the leash: every burst of speed has to be paid
 // back in shade, and every minute you spend paying it, they walk your trail.
 
-import { clamp, dist, rng, TAU, wrapAngle, lerp } from './util.js';
+import { clamp, dist, rng, TAU, lerp } from './util.js';
 import { World, G, GROUND_INFO } from './world.js';
 import { PERKS, PERK_BY_ID } from './perks.js';
 import { SECRETS } from './secrets.js';
@@ -15,7 +15,7 @@ export const DAY_LEN = 170; // seconds per full day/night cycle
 export const T = {
   trot: 66, sprint: 132, pounceSpeed: 340, pounceTime: 0.22,
   // The band's pace by day (index 0 = day 1). They start well under your trot (66) and learn you slowly:
-  // the walk passes your trot on PACE_DAY and keeps climbing; past the table each day adds the last step again.
+  // the walk passes your trot on PACE_DAY and keeps climbing to day 11; past the table they hold the last value (walk 100, run 124, still under your sprint).
   hunterWalk: [44, 47, 51, 56, 62, 68, 75, 82, 88, 94, 100], hunterRun: [70, 73, 77, 82, 88, 94, 100, 106, 112, 118, 124],
   dogRun: 136, spearSpeed: 310,
 };
@@ -47,7 +47,6 @@ export class Game {
     this.seed = seed;
     this.r = rng(seed * 31 + 7);
     this.art = art;
-    this.audio = audio;
     this.world = new World(seed, art, { worker: !opts.headless });
     this.events = []; // {type, ...} consumed by main for fx + hints
     this.time = 0;
@@ -59,7 +58,6 @@ export class Game {
     this.distF = 0;
     this.stats = { dist: 0, prey: 0, dodges: 0, breaks: 0, knockdowns: 0, dogs: 0, spearsHit: 0, bestClose: 9999 };
     this.meters = 0;
-    this.slowmo = 0;
     this.over = false;
     this.deathTime = 0;
 
@@ -97,10 +95,7 @@ export class Game {
     this.carcasses = [];
     this.spears = [];
     this.stuck = [];
-    this.warnings = [];
-    this.vultures = [];
     this.spawnT = 0;
-    this.bit = null;
     this.initWeather();
     this.runners = [];
     this.lions = [];
@@ -115,7 +110,6 @@ export class Game {
     this.hist = [];
     this.lineP = 0;
     this.intercepts = 0;
-    this.straightness = 0;
     this.croc = null;
     this.deepT = 0;
     this.hyenas = [];
@@ -228,7 +222,7 @@ export class Game {
       // escalation
       if (HUNTER_DAYS.includes(this.day)) this.addHunters(1);
       const dogsWanted = this.day >= 2 ? Math.min(5, Math.floor(this.day / 2)) : 0; // one on day 2, another every second day
-      while (this.dogs.filter((d) => !d.dead).length < dogsWanted) this.addDog();
+      while (this.dogs.length < dogsWanted) this.addDog(); // driven-off dogs always return, so count them too
       this.planDay();
     }
     this.updateWeather(dt);
@@ -364,7 +358,7 @@ export class Game {
     if (p.lying && p.landmark && p.landmark.type === 'whistle') dh -= 8;
     if (this.isNight) dh -= 2.5;
     dh -= rain * 3.2;
-    dh += this.weatherHeat ? this.weatherHeat(p, sun) : 0;
+    dh += this.weatherHeat(p, sun);
     if (dh > 0) dh *= this.perk('coat', 0.85);
     p.heat = clamp(p.heat + dh * dt, 0, 100);
     if (!p.overheated && p.heat >= 100) {
@@ -727,7 +721,7 @@ export class Game {
       } else {
         const ang = (h.slot / n) * TAU + this.time * 0.1;
         const spread = b.mode === 'search' ? Math.min(b.searchR, 90) * 0.8 : 14 + h.slot * 5;
-        tx = b.x + Math.cos(ang) * spread - (b.mode === 'track' ? 0 : 0);
+        tx = b.x + Math.cos(ang) * spread;
         ty = b.y + Math.sin(ang) * spread * 0.7;
         const dd = dist(h.x, h.y, tx, ty);
         sp = Math.max(walk * 0.6, Math.min(run * 1.1, dd * 1.6)) * h.speedJit;
@@ -852,7 +846,7 @@ export class Game {
       const k = h.target;
       const pd = dist(h.x, h.y, p.x, p.y);
       let tx = k.x + (h.id & 1 ? 12 : -12), ty = k.y + 2, sp = 95;
-      if (h.state === 'flee' || k.meat <= 0) {
+      if (h.state === 'flee' || k.meat <= 0 || !this.carcasses.includes(k)) {
         h.state = 'flee';
         h.flee += dt;
         const a = Math.atan2(h.y - p.y, h.x - p.x);
@@ -926,7 +920,7 @@ export class Game {
       }
       for (const h of this.hunters) {
         if (h.down <= 0 && dist(g.x, g.y, h.x, h.y) < 12) {
-          h.down = 5; h.vx = Math.cos(g.a) * 90; h.vy = Math.sin(g.a) * 90;
+          h.down = 5; h.windup = 0; h.vx = Math.cos(g.a) * 90; h.vy = Math.sin(g.a) * 90;
           this.stats.trampled = (this.stats.trampled || 0) + 1;
           this.addScore(150, 'TRAMPLED', h.x, h.y - 40, '#ff9a6a', 0.4);
           this.emit('knockdown', { x: h.x, y: h.y });
@@ -979,7 +973,7 @@ export class Game {
 
   heading() {
     const p = this.player;
-    if (this.hist && this.hist.length > 6) {
+    if (this.hist.length > 6) {
       const a = this.hist[this.hist.length - 6];
       if (dist(a[0], a[1], p.x, p.y) > 30) return Math.atan2(p.y - a[1], p.x - a[0]);
     }
@@ -989,7 +983,7 @@ export class Game {
   // The periodic lone runner, plus any interceptors the band sends ahead of you.
   updateScout(dt) {
     const p = this.player;
-    this.scoutT = (this.scoutT ?? 75) - dt;
+    this.scoutT = this.scoutT - dt;
     this.updateKeepers();
     if (!this.runners.some((r) => !r.keeper) && this.scoutT <= 0 && !this.over && this.band.mode !== 'chase' && this.hunterDist() > 280) {
       const h = this.heading();
@@ -1124,7 +1118,6 @@ export class Game {
       straight = path > 1 ? disp / path : 0;
       net = disp / N;
     }
-    this.straightness = straight;
     const before = this.lineP;
     if (straight > 0.8 && net > 36) this.lineP += dt * (1 + (straight - 0.8) * 6);
     else this.lineP = Math.max(0, this.lineP - dt * (straight < 0.6 ? 2.5 : 1));
@@ -1382,7 +1375,7 @@ export class Game {
     }
     this.prey = this.prey.filter((q) => !q.gone && !(q.dead));
     for (const c of this.carcasses) c.t += dt;
-    this.carcasses = this.carcasses.filter((c) => c.t < 70 && dist(c.x, c.y, p.x, p.y) < 1400);
+    this.carcasses = this.carcasses.filter((c) => (c.t < 70 || (c.lions && this.lions.length > 0)) && dist(c.x, c.y, p.x, p.y) < 1400);
   }
 
   spawnPoint(minR, maxR, ok) {
@@ -1474,7 +1467,7 @@ export class Game {
           L.bite = 1.6;
           if (L.target === 'player') this.hurtPlayer(18, L.x, L.y, 'lion');
           else if (tgt.down <= 0) {
-            tgt.down = 7; tgt.vx = (tgt.x - L.x) * 3; tgt.vy = (tgt.y - L.y) * 3;
+            tgt.down = 7; tgt.windup = 0; tgt.vx = (tgt.x - L.x) * 3; tgt.vy = (tgt.y - L.y) * 3;
             const near = dist(p.x, p.y, L.x, L.y) < 600;
             if (near) this.addScore(250, 'LIONS TOOK HIM', tgt.x, tgt.y - 40, '#ff9a6a', 0.5);
             this.stats.lionTakedowns = (this.stats.lionTakedowns || 0) + 1;
@@ -1485,6 +1478,8 @@ export class Game {
         if (L.t > 3 || (L.target === 'player' && this.over)) L.state = 'return';
       } else if (L.state === 'return') {
         if (dist(L.x, L.y, L.hx, L.hy) < 8) { L.state = 'rest'; L.t = 0; }
+        // can't get back to the kill (dropped off a terrace it can't climb): give up well past its life
+        else if (L.life < -20) L.gone = true;
       }
       if (L.state === 'rest') { L.vx = 0; L.vy = 0; }
       else {
