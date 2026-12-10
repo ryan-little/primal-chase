@@ -56,6 +56,3 @@ export function hexToRgb(h) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-export function rgbStr(r, g, b, a = 1) {
-  return `rgba(${r | 0},${g | 0},${b | 0},${a})`;
-}

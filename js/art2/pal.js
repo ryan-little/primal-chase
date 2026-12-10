@@ -31,6 +31,7 @@ export const P2 = {
   thornD: '#34351f', thorn2: '#84804a',
   tallD: '#6a521e',
   feverD: '#6e7a2e', fever2: '#dfe07e',
+  aloeD: '#24342a', aloe0: '#3d5844', aloe1: '#5a7a5c', aloe2: '#7f9f7a', aloe3: '#a8c09a',
   rockD: '#342e2b', rock5: '#e4dccf',
   clayD: '#7a4229', clay3: '#e2a678',
   duneD: '#843f1c', dune4: '#f6c996',
@@ -74,6 +75,7 @@ def('bark', ['barkD', 'bark0', 'bark1', 'bark2', 'bark3', 'bark4'], 'olFur');
 def('thorn', ['thornD', 'thorn0', 'thorn1', 'thorn2'], 'olLeaf');
 def('tall', ['tallD', 'tall0', 'tall1', 'tall2', 'tall3'], 'olFur');
 def('fever', ['feverD', 'fever0', 'fever1', 'fever2'], 'olLeaf');
+def('aloe', ['aloeD', 'aloe0', 'aloe1', 'aloe2', 'aloe3'], 'olLeaf');
 def('rock', ['rockD', 'rock0', 'rock1', 'rock2', 'rock3', 'rock4', 'rock5'], 'olRock');
 def('clay', ['clayD', 'clay0', 'clay1', 'clay2', 'clay3'], 'olFur');
 def('dune', ['duneD', 'dune0', 'dune1', 'dune2', 'dune3', 'dune4'], 'olFur');

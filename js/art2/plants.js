@@ -5,9 +5,8 @@
 import { rng, clump, drawClumps, barkShade, strand, blade, plant, still, Pix, lerp, clamp, TAU } from './flora.js';
 import { P2, addColors, addRamp } from './pal.js';
 
-// blue-gray succulent green for aloes and quiver-tree rosettes (no existing ramp has it)
-addColors({ aloeD: '#24342f', aloe0: '#38503f', aloe1: '#527058', aloe2: '#739175', aloe3: '#9fb795', aloeT: '#9c4a2e' });
-addRamp('aloe', ['aloeD', 'aloe0', 'aloe1', 'aloe2', 'aloe3'], 'olLeaf');
+// aloe tip color (the aloe ramp itself lives in pal.js)
+addColors({ aloeT: '#9c4a2e' });
 // silver-green for sage, so it reads as a plant and not a pale rock
 addColors({ sageD: '#3e4636', sage0: '#5c6650', sage1: '#7d876c', sage2: '#a0a88c', sage3: '#c6ccb0' });
 addRamp('sage', ['sageD', 'sage0', 'sage1', 'sage2', 'sage3'], 'olLeaf');
@@ -152,11 +151,11 @@ function candelabra(seed, o) {
       for (let y = -3; y > hip + 3; y -= 3) c.px((y / 3) & 1 ? 0.6 : -0.9, y, 'bark0', true);
     });
     for (const a of arms) {
-      const tr = 0; // the arms are rigid; only the fruit trembles
+      // the arms are rigid; only the fruit trembles
       const ex = a.off * 1.0, el = hip - 3 - Math.abs(a.off) * 0.12;
       const pts = Math.abs(a.off) < 2
-        ? [[a.off * 0.4, hip, a.w + 0.4], [ex, a.top + 2, a.w], [ex + tr, a.top, a.w - 0.2]]
-        : [[a.off * 0.15, hip, a.w + 0.6], [a.off * 0.7, el + 1.5, a.w], [ex, el - 2.5, a.w], [ex, a.top + 2, a.w], [ex + tr, a.top, a.w - 0.2]];
+        ? [[a.off * 0.4, hip, a.w + 0.4], [ex, a.top + 2, a.w], [ex, a.top, a.w - 0.2]]
+        : [[a.off * 0.15, hip, a.w + 0.6], [a.off * 0.7, el + 1.5, a.w], [ex, el - 2.5, a.w], [ex, a.top + 2, a.w], [ex, a.top, a.w - 0.2]];
       arm(g, pts, a.back ? 'leaf1' : 'leaf2', a.back ? 'leaf2' : 'leaf3', a.back ? 'leaf3' : 'leaf4', 1);
       if (a.fruit) {
         const cols = ['blood1', 'gold1', 'danger'];
@@ -168,7 +167,7 @@ function candelabra(seed, o) {
 }
 
 // ---------- snags: charred tree, bleached dead tree ----------
-function snag(r, o, { h, k = 1, trunk, n, lean, from, twig }) {
+function snag(r, { h, k = 1, trunk, n, lean, from, twig }) {
   const H = r.range(...h);
   const topX = lean;
   const limbs = [];
@@ -202,7 +201,7 @@ const CHARRED = [
 const EMBER = ['emberD', 'fireD', 'fire0', 'fire1', 'fire2'];
 function charred(seed, o) {
   const r = rng(seed);
-  const s = snag(r, o, { h: o.h, k: o.k || 1, trunk: o.trunk || 3.2, n: o.n, lean: r.range(-3, 3), from: 1.2, twig: { sy: [0, 8], len: [2, 5] } });
+  const s = snag(r, { h: o.h, k: o.k || 1, trunk: o.trunk || 3.2, n: o.n, lean: r.range(-3, 3), from: 1.2, twig: { sy: [0, 8], len: [2, 5] } });
   // embers sit in the cracks of the trunk and the snapped top; each pulses on its own beat
   const embers = [];
   const ne = o.n === 1 ? 4 : 3 + (o.n > 5 ? 1 : 0);
@@ -240,7 +239,7 @@ const DEADTREE = [
 ];
 function deadtree(seed, o) {
   const r = rng(seed);
-  const s = snag(r, o, { h: o.h, k: o.k || 1, trunk: o.trunk || 3, n: o.n, lean: r.range(-2, 2), from: 1.3, twig: { sy: [-4, 4], len: [2, 6] } });
+  const s = snag(r, { h: o.h, k: o.k || 1, trunk: o.trunk || 3, n: o.n, lean: r.range(-2, 2), from: 1.3, twig: { sy: [-4, 4], len: [2, 6] } });
   const grain = [];
   for (let i = 0; i < 5; i++) grain.push([lerp(0, s.topX, i / 5) + r.range(-0.8, 0.6), -r.range(2, s.H - 2), r.int(2, 4)]);
   return still((g) => {
@@ -561,12 +560,9 @@ function lily(seed, flower) {
         c.ell(p.x, p.y + dy, p.rr, p.rr * 0.62, 'lush1');
         c.bevel({ up: 1, down: 1, only: ['lush1'] });
         c.remap((x, y) => {
-          const ax = (x - p.x) / p.rr, ay = (y - p.y - dy) / (p.rr * 0.62);
-          let da = Math.atan2(ay, ax) - p.notch; da = Math.atan2(Math.sin(da), Math.cos(da));
           // a one-pixel slit from the center out to the rim
           const ux = Math.cos(p.notch), uy = Math.sin(p.notch), vx = x - p.x, vy = y - p.y - dy;
           const along = vx * ux + vy * uy, across = Math.abs(-vx * uy + vy * ux);
-          void da; void ax; void ay;
           return along > 0.6 && across < 0.3 + along * 0.16 ? null : undefined;
         });
         c.px(p.x - Math.cos(p.notch) * p.rr * 0.45, p.y + dy - 0.6, 'lush3', true); // wet glint

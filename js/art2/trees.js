@@ -6,8 +6,7 @@
 // Each variant first replays the old generator's random draws (js/art-trees.js, js/art-props.js)
 // so its size and its def (shadow, shade, solid, rare) match the old sprite exactly; the detail
 // is drawn from a second, separate stream.
-import { rng, clump, drawClumps, barkShade, lerp, clamp, TAU, FRAMES } from './flora.js';
-import { Pix, cropAnim } from './pix.js';
+import { rng, clump, drawClumps, barkShade, plant, lerp, clamp, TAU } from './flora.js';
 import { addColors, addRamp } from './pal.js';
 import { rng as oldRng } from '../util.js';
 
@@ -112,23 +111,6 @@ function roundCrown(r, { cx, cy, RX, RY, n, tuft, spread = 2.4, tipR = [0.36, 0.
 // Stage room for a plant whose crown reaches half-width hw and height ht.
 const room = (hw, ht, down = 6) => ({ side: Math.ceil(hw + 7), up: Math.ceil(ht + 7), down });
 
-// flora.plant plus an `after` pass drawn over the outline: 1px hanging things (aerial roots,
-// feathery fringe) read as fine lines instead of 3px inked bars.
-function plant(draw, def, { side, up, down = 6, after = null, name = '' }) {
-  const list = [];
-  for (let i = 0; i < FRAMES; i++) {
-    const g = new Pix(side * 2, up + down, side, up, { ss: 3 });
-    const t = i / FRAMES, sway = Math.sin(t * TAU);
-    draw(g, sway, t, i);
-    g.outline({});
-    if (after) after(g, sway, t, i);
-    const b = g.bounds();
-    if (b && (b[0] === 0 || b[1] === 0 || b[2] === g.w - 1 || b[3] === g.h - 1)) console.warn('trees: stage edge', name);
-    list.push(g);
-  }
-  return cropAnim(list, def);
-}
-
 // Crown ellipse from the heights of its underside (B) and top (Ht), positive up.
 const crownBox = (B, Ht) => { const RY = (Ht - B) / 1.75; return { RY, cy: -Ht + RY }; };
 
@@ -175,7 +157,7 @@ function mopane(seed, o, name) {
     drawClumps(g, clumps, o.tones, sway, t, { amp, top, flutter: 0.16 });
     pockets(g, pk, o.tones, t, amp, top, 'barkD');
     specks(g, dots, t, amp, top);
-  }, def, { ...room(RX + 2, Ht), name });
+  }, def, { ...room(RX + 2, Ht) });
 }
 const MOPANE = [
   { fork: [18, 22], rx: [18, 22], ry: [12, 14], lobes: [6, 6], tones: LEAF, speck: 'leaf3' }, // round
@@ -269,7 +251,7 @@ function marula(seed, o, name) {
       g.px(x, f.y, 'gold1'); g.px(x + 1, f.y, 'gold0'); g.px(x, f.y - 1, 'gold2'); g.px(x + 1, f.y - 1, 'gold1');
     }
   }, def, {
-    ...room(RX + 3, Ht), name,
+    ...room(RX + 3, Ht),
     // dry season: fine twigs fanning off every limb end
     after: o.sparse ? (g, sway, t) => {
       for (const tp of tips) {
@@ -362,7 +344,7 @@ function fig(seed, o, name) {
     pockets(g, pk, o.tones, t, amp, top, 'fig1');
     specks(g, figs, t, amp, top);
   }, def, {
-    ...room(RX + Math.abs(lean) + 3, Ht), name,
+    ...room(RX + Math.abs(lean) + 3, Ht),
     // aerial roots: fine 1px lines over everything else, swinging below the crown
     after: (g, sway, t) => {
       for (const rt of roots) {
@@ -441,7 +423,7 @@ function mangrove(seed, o, name) {
       c.tone((x, y) => (y < cy + RY * 0.7 ? -1 : 0));
     });
     drawClumps(g, clumps, o.tones, sway, t, { amp, top, flutter: 0.14 });
-  }, def, { ...room(Math.max(RX, PR) + 2, Ht, 7), name });
+  }, def, { ...room(Math.max(RX, PR) + 2, Ht, 7) });
 }
 const MANGROVE = [
   { hip: [18, 20], spread: [38, 42], roots: 6, trunk: [10, 12], lobes: [5, 5], w: [28, 32], tones: LEAF_DEEP }, // classic
@@ -546,7 +528,7 @@ function baobab(seed, o, name) {
     });
     if (tufts.length) drawClumps(g, tufts, o.tones, sway, t, { amp, top, flutter: 0.15, core: false });
   }, def, {
-    ...room(hw + 2, H + 22), name,
+    ...room(hw + 2, H + 22),
     after: twigs.length ? (g, sway, t) => {
       for (const tw2 of twigs) {
         const off = drift(t, tw2.lb.ph, tw2.lb.ey, amp, top) * 0.9, sw = wob(t, tw2.ph) * 0.6;
@@ -630,7 +612,7 @@ function fever(seed, o, name) {
     });
     drawClumps(g, layers, o.tones, sway, t, { amp, top, flutter: 0.2 });
   }, def, {
-    ...room(hw + 3, H + 8), name,
+    ...room(hw + 3, H + 8),
     after: (g, sway, t) => {
       for (const f of fringe) {
         const off = drift(t, f.ph, f.y, amp, top) * 1.1;
@@ -763,7 +745,7 @@ function palm(seed, o, name) {
       for (const f of T.fronds) if (f.dz >= 0) rib(g, T, f, t);
     }
   }, def, {
-    ...room(hw + 2, ht + 2, 6), name,
+    ...room(hw + 2, ht + 2, 6),
     after: (g, sway, t) => {
       for (const T of trees) for (const f of T.fronds) if (f.dz < 0) leaflets(g, T, f, t, false);
       for (const T of trees) for (const f of T.fronds) if (f.dz >= 0) leaflets(g, T, f, t, true);

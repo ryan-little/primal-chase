@@ -11,13 +11,11 @@ import { shiftId, cid, hexOf } from './pix.js';
 import { rng, clump, drawClumps, blade, strand, plant, still, lerp, clamp, TAU } from './flora.js';
 
 addColors({
-  lichO: '#b0814e', lichO2: '#c79f68', lichG: '#9aa067',
-  aloeD: '#24342a', aloe0: '#3d5844', aloe1: '#5a7a5c', aloe2: '#7f9f7a', aloe3: '#a8c09a',
+  lichO: '#b0814e', lichO2: '#c79f68',
   driftD: '#4a4540', drift0: '#736d65', drift1: '#9a948a', drift2: '#bfb9ad', drift3: '#e0dbcf',
   kelpD: '#2a2812', kelp0: '#45441b', kelp1: '#666428', kelp2: '#8d8838',
   mushC: '#b0603a', glint: '#a6a4a8',
 });
-addRamp('aloe', ['aloeD', 'aloe0', 'aloe1', 'aloe2', 'aloe3'], 'olLeaf');
 addRamp('drift', ['driftD', 'drift0', 'drift1', 'drift2', 'drift3'], 'olRock');
 addRamp('kelp', ['kelpD', 'kelp0', 'kelp1', 'kelp2'], 'olLeaf');
 addRamp('lich', ['lichO', 'lichO2'], 'olRock');
@@ -562,7 +560,7 @@ function log(seed, v) {
   };
   const G = render([sdfObj(f, c, L / 2 + 4, BARK, paint, 0.6)], [-19, -16, 19, 8]);
   finish(G, { seam: 0 });
-  const [x0, y0, x1, y1] = bbox(G);
+  const [x0, , x1, y1] = bbox(G);
   return prop((g) => {
     const r = rng(seed);
     blit(g, G);
@@ -584,7 +582,6 @@ function log(seed, v) {
       tuft(g, r, x0 + 4, botAt(G, x0 + 4) + 1.5, { n: 3, h: [3, 5], cols: ['lush1', 'lush2', 'tall1'] });
     }
     tuft(g, r, mx + 6, botAt(G, mx + 6) + 1.5, { n: 3, h: [2, 4] });
-    void y0;
   }, LOG_DEF, { side: 24, up: 24, down: 10 });
 }
 
@@ -596,7 +593,7 @@ function basalt(seed, v) {
   const ob = convex({ at: [0, 0.5, v ? 4.6 : 4], size, planes: facets(r, size, v ? 8 : 11, 0.2), cuts: v ? [{ n: [0.4, -0.2, 1], d: 6.2 }] : [], round: 0, rot: [0.1, v ? 0.12 : -0.15, r.range(0, TAU)], mat: BASALT });
   const G = render([ob], [-15, -24, 15, 7]);
   finish(G, { seam: 0 });
-  const [x0, y0, x1] = bbox(G);
+  const [x0, , x1] = bbox(G);
   const L = (q) => (G.id[q] >= 0 ? G.lum[q] : -9);
   // ropy pahoehoe folds: concentric arcs on the faces turned toward the viewer
   const fx = (x0 + x1) / 2 - 3, fy = 5;
@@ -639,7 +636,7 @@ function basalt(seed, v) {
       const p = 0.5 + 0.5 * Math.sin(t * TAU - k * 0.55 - ci * 2);
       g.px(x + 0.5, y + 0.5, p > 0.72 ? 'fire1' : p > 0.35 ? 'fire0' : 'fireD');
     }));
-    void sway; void y0;
+    void sway;
   }, BASALT_DEF, { side: 20, up: 28, down: 10 });
 }
 
@@ -677,7 +674,6 @@ function vent() {
 const DRIFT_DEF = { flat: true };
 function driftwood(seed, v) {
   return prop((g) => {
-    const r = rng(seed);
     g.part((c) => {
       if (v === 0) {
         c.chain([[-11, -0.8, 2.4], [-5, -1.6, 3.0], [2, -1.4, 2.8], [8, -2.2, 2.1], [12.5, -3, 1.2]], 'drift2');
@@ -695,7 +691,6 @@ function driftwood(seed, v) {
       const segs = v === 0 ? [[-8, -1.2, -4, -1.8], [-2, -1.6, 2, -1.2], [5, -1.8, 8, -2.2]] : [[-7, -1.5, -2, -1.2], [1, -1.5, 6, -1.6]];
       for (const [a, b, cc, d] of segs) c.pline(a, b, cc, d, 'drift0', true);
       c.px(v ? 3 : -2, v ? -2.5 : -2.5, 'driftD'); // knot
-      void r;
     });
     if (v === 1) g.later.push(() => {
       // a strand of kelp draped over the wood (no ink: it lies flat and wet), bladders and all
