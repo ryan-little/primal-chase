@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const FFMPEG = process.env.FFMPEG || 'C:/Users/ryan/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe';
+const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = FFMPEG.replace(/ffmpeg(\.exe)?$/, 'ffprobe$1');
 const SRC = 'tools/shots/clipframes';
 const OUT = 'assets/clips/opening.mp4';

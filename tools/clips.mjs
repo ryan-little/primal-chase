@@ -24,7 +24,7 @@ const preview = process.argv.includes('preview');
 const live = process.argv.includes('live');
 const FPS = 60;
 const VW = 1440, VH = 810;
-const FFMPEG = process.env.FFMPEG || 'C:/Users/ryan/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe';
+const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const OUT = 'assets/clips';
 const TMP = 'tools/shots/clipframes';
 fs.mkdirSync(OUT, { recursive: true });

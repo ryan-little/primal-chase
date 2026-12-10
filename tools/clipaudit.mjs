@@ -33,10 +33,11 @@ await p.waitForFunction(() => window.done === true, { timeout: 20000 });
 const report = await p.evaluate(() => window.__report);
 const spriteCount = await p.evaluate(() => window.__spriteCount);
 
-fs.writeFileSync(path.join(ROOT, 'tools', 'clipaudit-report.json'), JSON.stringify(report, null, 1));
+const outDir = path.join(ROOT, 'tools', 'shots'); fs.mkdirSync(outDir, { recursive: true });
+fs.writeFileSync(path.join(outDir, 'clipaudit-report.json'), JSON.stringify(report, null, 1));
 
 const viz = await p.$('#viz');
-await viz.screenshot({ path: path.join(ROOT, 'tools', 'clipaudit-worst.png') });
+await viz.screenshot({ path: path.join(outDir, 'clipaudit-worst.png') });
 
 console.log('sprites scanned:', spriteCount);
 console.log('sprites with any edge-touching opaque pixel:', report.length);

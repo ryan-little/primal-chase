@@ -47,6 +47,7 @@ for (const [vn, [w, h]] of Object.entries(VPS)) {
   if (only.length ? !only.includes(vn) : vn[0] === 'd') continue;
   const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: vn[0] !== 'd', isMobile: vn[0] !== 'd', deviceScaleFactor: vn[0] === 'd' ? 1 : 2 });
   await ctx.addInitScript(() => {
+    const s = JSON.parse(localStorage.getItem('pc2_settings') || '{}'); s.cinematic = false; localStorage.setItem('pc2_settings', JSON.stringify(s));
     const J = { painted: 2, graveyard: 1, oasis: 1, baobab: 1, camp: 3 };
     localStorage.setItem('pc2_journal', JSON.stringify(J));
     localStorage.setItem('pc2_played', 'true');

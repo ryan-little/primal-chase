@@ -2,6 +2,7 @@ import { chromium } from '../../../tools/pw/node_modules/playwright-core/index.m
 const dsf = +(process.argv[2] || 2), secs = +(process.argv[3] || 40);
 const b = await chromium.launch({ channel: 'msedge', headless: process.argv[4] !== 'headed', args: ['--autoplay-policy=no-user-gesture-required', '--disable-frame-rate-limit', '--disable-gpu-vsync', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--use-angle=d3d11'] });
 const ctx = await b.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: dsf });
+await ctx.addInitScript(() => { const s = JSON.parse(localStorage.getItem('pc2_settings') || '{}'); s.cinematic = false; localStorage.setItem('pc2_settings', JSON.stringify(s)); });
 const p = await ctx.newPage();
 p.on('pageerror', e => console.log('PAGEERR ' + e.stack));
 await p.goto('http://127.0.0.1:8791/index.html' + (process.env.Q || '')); await p.waitForTimeout(800);

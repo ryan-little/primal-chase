@@ -1,6 +1,7 @@
 import { chromium } from '../../../tools/pw/node_modules/playwright-core/index.mjs';
 const b = await chromium.launch({ channel: 'msedge', args: ['--disable-gpu-vsync'] });
 const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+await p.addInitScript(() => { const s = JSON.parse(localStorage.getItem('pc2_settings') || '{}'); s.cinematic = false; localStorage.setItem('pc2_settings', JSON.stringify(s)); });
 await p.goto('http://127.0.0.1:8791/index.html'); await p.waitForTimeout(1000);
 await p.click('#btn-start');
 await p.evaluate(async () => { const { makeBot } = await import('/tools/bot.js'); const bot = makeBot(2); window.__pc.override = (g) => bot(g); });
