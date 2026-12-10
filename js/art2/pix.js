@@ -18,6 +18,8 @@ const TAU = Math.PI * 2;
 const IDS = new Map(); // hex -> id
 const RGB = [null]; // id -> [r, g, b]
 const HEXS = [null];
+const STYLE = [null]; // id -> canvas fillStyle string
+const PACK = [0]; // id -> opaque pixel word (little-endian RGBA), for the Uint32 fast paths
 let HOME = [null]; // id -> { ids, i, ol }
 let homeVer = -1;
 
@@ -31,6 +33,8 @@ export function cid(c) {
     id = RGB.length;
     RGB.push([(n >> 16) & 255, (n >> 8) & 255, n & 255]);
     HEXS.push(hex);
+    STYLE.push(`rgb(${RGB[id][0]},${RGB[id][1]},${RGB[id][2]})`);
+    PACK.push((0xff000000 | (RGB[id][2] << 16) | (RGB[id][1] << 8) | RGB[id][0]) >>> 0);
     IDS.set(hex, id);
   }
   return id;
@@ -122,8 +126,7 @@ export class Pix {
     this.pending = true;
     const id = cid(col);
     this.used.add(id);
-    const [r, g, b] = RGB[id];
-    return `rgb(${r},${g},${b})`;
+    return STYLE[id];
   }
 
   // ----- vector shapes (supersampled) -----
@@ -239,26 +242,36 @@ export class Pix {
     const d = SX.getImageData(x0 * ss, y0 * ss, rw, rh).data;
     wipe(); this.bb = [1e9, 1e9, -1e9, -1e9];
     const need = Math.ceil(this.cut * ss * ss);
+    const u = new Uint32Array(d.buffer, d.byteOffset, d.length >> 2); // one word per sample: a<<24 | b<<16 | g<<8 | r
     const cache = new Map();
     const tid = new Int32Array(8), tct = new Int32Array(8);
+    const ur = used.map((id) => RGB[id][0]), ug = used.map((id) => RGB[id][1]), ub = used.map((id) => RGB[id][2]);
+    const buf = this.buf;
+    let lastKey = -1, lastId = 0;
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
         let cov = 0, nt = 0;
         for (let sy = 0; sy < ss; sy++) {
-          let o = (((y - y0) * ss + sy) * rw + (x - x0) * ss) * 4;
-          for (let sx = 0; sx < ss; sx++, o += 4) {
-            if (d[o + 3] < 128) continue;
+          let o = ((y - y0) * ss + sy) * rw + (x - x0) * ss;
+          for (let sx = 0; sx < ss; sx++, o++) {
+            const v = u[o];
+            if ((v >>> 24) < 128) continue;
             cov++;
-            const key = (d[o] << 16) | (d[o + 1] << 8) | d[o + 2];
-            let id = cache.get(key);
-            if (id === undefined) {
-              let bd = 1e9;
-              for (const u of used) {
-                const c = RGB[u];
-                const dd = (c[0] - d[o]) ** 2 + (c[1] - d[o + 1]) ** 2 + (c[2] - d[o + 2]) ** 2;
-                if (dd < bd) { bd = dd; id = u; }
+            const key = v & 0xffffff;
+            let id;
+            if (key === lastKey) id = lastId;
+            else {
+              id = cache.get(key);
+              if (id === undefined) {
+                const r = key & 255, g = (key >> 8) & 255, b = key >> 16;
+                let bd = 1e9;
+                for (let q = 0; q < used.length; q++) {
+                  const dd = (ur[q] - r) ** 2 + (ug[q] - g) ** 2 + (ub[q] - b) ** 2;
+                  if (dd < bd) { bd = dd; id = used[q]; }
+                }
+                cache.set(key, id);
               }
-              cache.set(key, id);
+              lastKey = key; lastId = id;
             }
             let k = 0;
             for (; k < nt; k++) if (tid[k] === id) { tct[k]++; break; }
@@ -268,7 +281,7 @@ export class Pix {
         if (cov < need) continue;
         let best = 0;
         for (let k = 1; k < nt; k++) if (tct[k] > tct[best]) best = k;
-        this.buf[y * w + x] = tid[best];
+        buf[y * w + x] = tid[best];
       }
     }
     return this;
@@ -442,14 +455,16 @@ export class Pix {
   toCanvas(x0 = 0, y0 = 0, cw = this.w, ch = this.h) {
     this.flush();
     const c = canvas(cw, ch), x = c.getContext('2d');
-    const img = x.createImageData(cw, ch), d = img.data, { w, h, buf } = this;
-    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
-      const si = i + x0, sj = j + y0;
-      if (si < 0 || sj < 0 || si >= w || sj >= h) continue;
-      const id = buf[sj * w + si];
-      if (!id) continue;
-      const o = (j * cw + i) * 4, c3 = RGB[id];
-      d[o] = c3[0]; d[o + 1] = c3[1]; d[o + 2] = c3[2]; d[o + 3] = 255;
+    const img = x.createImageData(cw, ch), d = new Uint32Array(img.data.buffer), { w, h, buf } = this;
+    for (let j = 0; j < ch; j++) {
+      const sj = j + y0;
+      if (sj < 0 || sj >= h) continue;
+      for (let i = 0; i < cw; i++) {
+        const si = i + x0;
+        if (si < 0 || si >= w) continue;
+        const id = buf[sj * w + si];
+        if (id) d[j * cw + i] = PACK[id];
+      }
     }
     x.putImageData(img, 0, 0);
     return c;
