@@ -2,9 +2,7 @@
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
-export const smooth = (t) => t * t * (3 - 2 * t);
 export const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
-export const angleTo = (ax, ay, bx, by) => Math.atan2(by - ay, bx - ax);
 export const TAU = Math.PI * 2;
 
 // Mulberry32: tiny, fast, good enough for gameplay randomness.
@@ -74,14 +72,4 @@ export function makeNoise(seed) {
     return sum / norm;
   };
   return n2;
-}
-
-export function approach(v, target, rate) {
-  return v < target ? Math.min(target, v + rate) : Math.max(target, v - rate);
-}
-
-export function wrapAngle(a) {
-  while (a > Math.PI) a -= TAU;
-  while (a < -Math.PI) a += TAU;
-  return a;
 }
