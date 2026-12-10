@@ -73,9 +73,6 @@ export function drawClumps(g, clumps, tones, sway = 0, t = 0, { amp = 1.4, top =
 }
 
 // ---------- wood ----------
-// A limb through [[x, y, width], ...] (smooth enough at this scale as straight tapered pieces).
-export function limbs(g, pts, col) { return g.chain(pts, col); }
-
 // Bark shading for everything drawn so far in the given ramp colors: lit left edge, dark right edge,
 // plus optional vertical grain nicks. Call inside a g.part(...) that holds only the wood.
 export function barkShade(g, r, { keys, grain = 0, grainCol, left = 1, right = 1 } = {}) {
@@ -117,15 +114,17 @@ export function blade(g, x, y0, len, lean, bend, col) {
 
 // ---------- building a plant ----------
 // draw(g, sway, t, i) paints one frame. opts: { side, up, down } stage room around the base,
-// frames (1 = still), ss, outline (false or outline options). def is merged into the result
+// frames (1 = still), ss, outline (false or outline options), after(g, sway, t, i) (an extra pass drawn over the outline). def is merged into the result
 // ({ shadow, shade, solid, ... } as the game's props expect).
-export function plant(draw, def = {}, { side = 90, up = 110, down = 10, frames = FRAMES, ss = 3, outline = {} } = {}) {
+export function plant(draw, def = {}, { side = 90, up = 110, down = 10, frames = FRAMES, ss = 3, outline = {}, after = null } = {}) {
   const list = [];
   for (let i = 0; i < frames; i++) {
     const g = new Pix(side * 2, up + down, side, up, { ss });
     const t = i / frames;
-    draw(g, Math.sin(t * TAU), t, i);
+    const sway = Math.sin(t * TAU);
+    draw(g, sway, t, i);
     if (outline) g.outline(outline);
+    if (after) after(g, sway, t, i);
     list.push(g);
   }
   return frames > 1 ? cropAnim(list, def) : cropOne(list[0], def);

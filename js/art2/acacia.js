@@ -8,7 +8,6 @@ const LEAF_DARK = ['olLeaf', 'leafD', 'leaf0', 'leaf1', 'leaf2'];
 const LEAF_LIGHT = ['leaf0', 'leaf1', 'leaf2', 'leaf3', 'leaf4'];
 const LEAF_OLIVE = ['leafD', 'lushD', 'lush0', 'lush1', 'lush2'];
 const LEAF_DRY = ['thornD', 'thorn0', 'thorn1', 'lush1', 'lush2'];
-const BARK = ['barkD', 'bark0', 'bark1', 'bark2', 'bark3'];
 
 function acacia(seed, o) {
   const r = rng(seed);
@@ -84,7 +83,6 @@ const UMBRELLA = [
 ];
 
 export function build() {
-  void BARK;
   return {
     props: {
       acacia: ACACIA.map((o, i) => acacia(11 + i * 7, o)),

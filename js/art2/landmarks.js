@@ -5,7 +5,7 @@
 // Coordinates: origin at the anchor on the ground, x right, y down (heights are negative).
 // Light comes from above and a little to the left (props are mirrored at random in the game).
 import { Pix, cropAnim, lerp, clamp, TAU } from './pix.js';
-import { addColors, addRamp } from './pal.js';
+import { P2, addColors, addRamp } from './pal.js';
 import { rng, clump, drawClumps, strand, blade } from './flora.js';
 
 addColors({
@@ -33,8 +33,8 @@ const S = (fn, o = {}) => ({ k: 's', fn, ...o });
 const A = (fn, o = {}) => ({ k: 'a', fn, ...o });
 const F = (fn, o = {}) => ({ k: 'f', fn, ...o });
 
-// Pix.flush clears only the part of the shared scratch canvas inside the stage, so a shape that
-// spills past a stage edge leaves a ghost that a later, bigger stage picks up. Wipe it all.
+// Start and end every scene on a blank shared scratch canvas: a smooth shape (blob/curve) can overshoot
+// the area Pix.flush wipes, and a ghost left there would show up in a later, bigger stage.
 function wipeScratch() {
   const p = new Pix(240, 240, 0, 0, { ss: 3 });
   p.rect(-4, -4, 248, 248, 'ink');
@@ -423,8 +423,7 @@ function palmCrown(g, x, y, t, { n = 9, len = 15, ph = 0, amp = 1.6, seed = 1 } 
   const r = rng(seed), fr = [];
   for (let i = 0; i < n; i++) {
     const a = Math.PI + (i / (n - 1)) * Math.PI + r.range(-0.15, 0.15); // left through up to right
-    const front = Math.abs(Math.sin(a)) < 0.5;
-    fr.push({ a: front ? a : a, len: len * r.range(0.8, 1.1), droop: lerp(10, 2, Math.abs(Math.sin(a))) + r.range(0, 3), back: Math.sin(a) < -0.85, ph: r() * 0.8 });
+    fr.push({ a, len: len * r.range(0.8, 1.1), droop: lerp(10, 2, Math.abs(Math.sin(a))) + r.range(0, 3), back: Math.sin(a) < -0.85, ph: r() * 0.8 });
   }
   fr.sort((p, q) => (q.back ? 1 : 0) - (p.back ? 1 : 0));
   for (const f of fr) {
@@ -468,7 +467,7 @@ function palmTrunk(c, pts) {
   c.bevel({ up: 0, down: 0, left: 1, right: 1, only: ['bark2'] });
   const y0 = Math.max(...pts.map((p) => p[1])), y1 = Math.min(...pts.map((p) => p[1]));
   c.remap((x, y, hex) => {
-    if (y > y0 || y < y1 || !['#7a5434', '#9a7448', '#5a3b24'].includes(hex)) return undefined;
+    if (y > y0 || y < y1 || ![P2.bark2, P2.bark3, P2.bark1].includes(hex)) return undefined;
     return ((Math.floor(y) % 3) + 3) % 3 === 0 ? 'bark1' : undefined;
   });
 }
@@ -564,7 +563,7 @@ function oasis() {
   return scene([60, 72, 18], [S(trunks), A(doum), A(crowns), S(bank), A(water), F(reeds), F(front)],
     { shade: 44, shadow: { rx: 44, ry: 12, dy: -4 }, pool });
 }
-const P_MUD1 = '#65492e', P_WATER0 = '#23667a';
+const P_MUD1 = P2.mud1, P_WATER0 = P2.water0;
 
 // ---------- 4. the old baobab ----------
 const BAO = ['lmBao0', 'lmBao1', 'lmBao2', 'lmBao3', 'lmBao4'];
@@ -609,7 +608,7 @@ function baobab() {
       c.limb(-25, 1, -30, 2, 4, 3, 'lmBao2'); c.limb(25, 1, 31, 2, 4, 3, 'lmBao2'); // root spurs
       // the bark: round wood lit from the upper left, the trunk broken into vertical folds,
       // each with a lit ridge and a crease
-      roundShade(c, '#7c665b', BAO, (x, y, L) => {
+      roundShade(c, P2.lmBao2, BAO, (x, y, L) => {
         if (y < -58) return L;
         const f = (x + Math.sin(y * 0.11) * 2.2 + Math.sin(y * 0.043 + 2) * 3 + 40) / 6.5, fr = f - Math.floor(f);
         return L + (fr < 0.22 ? 0.9 : fr > 0.8 ? -1.1 : 0);
@@ -693,7 +692,7 @@ function camp() {
     // the lean-to: hides lashed over a frame of bent poles, open toward the fire
     g.part((c) => {
       c.blob([[-42, 0], [-41, -11], [-36, -22], [-27, -29], [-17, -29], [-9, -23], [-5, -12], [-4, 0]], 'hide1', 0.45);
-      facets(c, 61, { cx: -23, cy: -14, rx: 19, ry: 15, n: 7, tones: HIDE, only: ['#6e4a2c', '#8f6a3e', '#b08a56'], bias: 0.1, jit: 0.2 });
+      facets(c, 61, { cx: -23, cy: -14, rx: 19, ry: 15, n: 7, tones: HIDE, only: [P2.hide0, P2.hide1, P2.hide2], bias: 0.1, jit: 0.2 });
       c.bevel({ up: 1, down: 1, left: 1, right: 0, hi: 1, lo: 1 });
       // the seam between two hides, and the thongs that tie them down over the frame
       c.curve([[-33, -25], [-29, -14], [-28, -1]], 1, 'hide0');
@@ -837,7 +836,7 @@ function arch() {
         return col;
       });
       // the top surface: lit, with a bright lip where it meets the front face
-      c.tone((x, y, hex) => (hex === '#ebad74' && inside(x, y + 1) ? 1 : 0));
+      c.tone((x, y, hex) => (hex === P2.dune3 && inside(x, y + 1) ? 1 : 0));
       // planes: the sunlit left faces, the inner faces of the gate (left one turned from the
       // sun, right one into it), and the deep shade under the span
       c.tone((x, y, hex) => {
@@ -1152,7 +1151,7 @@ function spire() {
           [x + w * 0.3 + lean * 0.75, top * 0.8], [x + w * 0.7 + lean * 0.3, top * 0.4], [x + w, 1]], 'basalt2');
         // three planes: lit glass left of the ridge, dark right of it, a black sliver at the edge
         c.remap((px, py, hex) => {
-          if (hex !== '#383536') return undefined;
+          if (hex !== P2.basalt2) return undefined;
           const rx = ridge(s, py), hw = lerp(w, 0.5, clamp(py / top, 0, 1));
           if (px < rx - 0.5) return px < rx - hw * 0.55 ? 'basalt3' : 'lmObs0';
           return px > rx + hw * 0.6 ? 'basaltD' : 'basalt1';

@@ -5,7 +5,7 @@
 //                    border-image 9-slices and backgrounds at an integer pixel scale), installs the
 //                    numeral face, and returns { ms } (build time)
 //   icon(name)       16x16 icon as a data URL (built on first use, cached)
-//   perkArt(id)      a perk card's painting, featArt(id), secretArt(id)   (data URLs, cached)
+//   perkArt(id), secretArt(id)   a perk card's or secret place's painting (data URLs, cached)
 //   drawLogo(c, t)   the title lettering, sun and horizon silhouettes into a 340x112 canvas
 //   favicon()        sets the 32x32 and 16x16 page icons
 //   stage(canvas, draw)  a tiny animation loop that runs only while the canvas is on screen
@@ -207,7 +207,7 @@ function btnArt({ face, hi, lo, lip, lash = 'sinew', lashLo = 'sinewD', ol = 'ui
     return face;
   });
 }
-// Square slot for HUD buttons (MAP, pause): same plank, short. 14x15, slices 4/5/4.
+// Square slot for HUD buttons (MAP, pause) and keycaps: same plank, short. 10x11, slices: top 2, bottom 3, sides 2.
 function keyArt({ face, hi, lo, lip, pressed = false }) {
   const W = 10, H = 11;
   return slab(W, H, (x, y) => {
@@ -641,7 +641,7 @@ function buildNumeralFont() {
     rects.push(...open.values());
     glyphs.push({ rects: rects.map(({ a, b, j0, j1 }) => [a * U, (7 - j1 - 1) * U, b * U, (7 - j0) * U]) });
   }
-  const bufs = [], u8 = (v) => [v & 255], u16 = (v) => [(v >> 8) & 255, v & 255], u32 = (v) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
+  const u16 = (v) => [(v >> 8) & 255, v & 255], u32 = (v) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
   const i16 = (v) => u16(v < 0 ? v + 65536 : v);
   // glyf + loca
   const glyf = [], loca = [];
@@ -703,7 +703,6 @@ function buildNumeralFont() {
   const all = new Uint8Array([...head, ...recs, ...body]);
   const adj = (0xB1B0AFBA - sum(all)) >>> 0;
   all.set(u32(adj), headAt + 8);
-  void bufs; void u8;
   return all.buffer;
 }
 function installNumerals() {
@@ -756,14 +755,26 @@ export function spr(x, C, f, ax, ay, flip = false) {
 }
 
 // ---------------------------------------------------------------- install
+// one art pixel = a whole number of device pixels, about 2 CSS px; kept true across browser zoom and monitor moves
+let pxMQ = null;
+export function updatePx() {
+  const dpr = window.devicePixelRatio || 1;
+  const v = (Math.max(1, Math.round(2 * dpr)) / dpr) + 'px';
+  if (root.style.getPropertyValue('--px') !== v) root.style.setProperty('--px', v);
+  // the ratio can change with no resize (dragging to a monitor with another scale): watch the current one
+  if (window.matchMedia) {
+    if (pxMQ && pxMQ.removeEventListener) pxMQ.removeEventListener('change', updatePx);
+    pxMQ = matchMedia(`(resolution: ${dpr}dppx)`);
+    if (pxMQ.addEventListener) pxMQ.addEventListener('change', updatePx);
+  }
+}
 export function installUI(art) {
   const t0 = performance.now();
   ART = art;
   installNumerals();
   const T = { numerals: performance.now() - t0 };
-  // one art pixel = a whole number of device pixels, about 2 CSS px
-  const dpr = window.devicePixelRatio || 1;
-  root.style.setProperty('--px', (Math.max(1, Math.round(2 * dpr)) / dpr) + 'px');
+  updatePx();
+  window.addEventListener('resize', updatePx);
   css('--ui-panel', panelArt());
   css('--ui-frame', frameArt('wood'));
   css('--ui-frame-hot', frameArt('hot'));
