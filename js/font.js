@@ -1,5 +1,5 @@
 // A 5x7 bitmap font for in-world text (score pops, hunter barks). Pre-rendered per color.
-import { canvas } from './art.js';
+import { canvas } from './atlas.js';
 
 const GLYPHS = {
   A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110',

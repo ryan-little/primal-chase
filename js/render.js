@@ -5,7 +5,7 @@ import { CHUNK, G } from './world.js';
 import { drawText } from './font.js';
 import { P } from './palette.js';
 import { clamp, lerp, TAU, dist, hash2 } from './util.js';
-import { canvas } from './art.js';
+import { canvas } from './atlas.js';
 import { Presenter } from './present.js';
 
 const SKY = [

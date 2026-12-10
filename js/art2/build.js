@@ -8,7 +8,7 @@
 //   tall grass  A.tallgrass = { ox, oy, clumps: [[7 frames ordered by lean]] }
 //   items       A.carcass, A.carcassBones, A.smallCarcass, A.spearStuck = { img, frames?, ox, oy }
 //   icons       A.icons[name] = data URL
-import { packAtlases } from '../art.js';
+import { packAtlases } from '../atlas.js';
 import * as cat from './cat.js';
 import * as predators from './predators.js';
 import * as hoofed from './hoofed.js';

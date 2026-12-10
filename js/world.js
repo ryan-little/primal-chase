@@ -3,7 +3,7 @@
 
 import { hash2, rng } from './util.js';
 import { P } from './palette.js';
-import { canvas } from './art.js';
+import { canvas } from './atlas.js';
 import { Terrain, G, B, GROUND_INFO, CHUNK, FACE, isWaterType } from './terrain.js';
 import { landmarkForCell, CELL } from './secrets.js';
 
