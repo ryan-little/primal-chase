@@ -1,14 +1,25 @@
 import { chromium } from '../../../tools/pw/node_modules/playwright-core/index.mjs';
+import { startRun, finish } from './startrun.mjs';
 const b = await chromium.launch({ channel: 'msedge' });
 const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
 const errs = []; p.on('pageerror', e => errs.push('PAGEERR ' + e.stack));
 await p.addInitScript(() => { const s = JSON.parse(localStorage.getItem('pc2_settings') || '{}'); s.cinematic = false; localStorage.setItem('pc2_settings', JSON.stringify(s)); });
 await p.goto('http://127.0.0.1:8791/index.html'); await p.waitForTimeout(1000);
-await p.click('#btn-start'); await p.waitForTimeout(1500);
+await startRun(p, 1500);
 const r = await p.evaluate(async () => {
   const g = window.__pc.game, pl = g.player;
-  g.band.x = pl.x + 5000; g.hunters.forEach(h => h.x = pl.x + 5000); g.day = 2; g.stampedeT = 0; g.clock = 0.3;
-  await new Promise(r => setTimeout(r, 200));
+  // a herd needs open land on both sides of the cat, and some maps start it beside deep water: move to open ground
+  const W = g.world, ways = (x, y) => { let n = 0; for (let i = 0; i < 24; i++) { const c = Math.cos(i * 0.2618), s = Math.sin(i * 0.2618); if (g.overLand(x - c * 510, y - s * 510, x + c * 200, y + s * 200)) n++; } return n; };
+  let spot = null;
+  for (let r = 0; r < 6000 && !spot; r += 300) for (let a = 0; a < 6.28 && !spot; a += 0.8) {
+    const x = pl.x + Math.cos(a) * r, y = pl.y + Math.sin(a) * r;
+    W.prepare(x, y, 700, 9999);
+    if (ways(x, y) >= 8) spot = [x, y];
+  }
+  if (!spot) return 'no open ground within 6000 px';
+  pl.x = spot[0]; pl.y = spot[1]; pl.vx = pl.vy = 0;
+  g.band.x = pl.x + 5000; g.hunters.forEach(h => h.x = pl.x + 5000); g.day = 2; g.clock = 0.3;
+  for (let k = 0; k < 15 && !g.gnus.length; k++) { g.stampedeT = 0; await new Promise(r => setTimeout(r, 200)); }
   const n = g.gnus.length; if (!n) return 'no stampede';
   pl.iframes = 99; const prey0 = g.stats.prey;
   // wait for the herd to arrive, then pounce at the nearest gnu
@@ -29,5 +40,4 @@ const r = await p.evaluate(async () => {
 });
 console.log(JSON.stringify(r));
 await p.screenshot({ path: 'tools/shots/fix/stampede.png' });
-console.log(errs.join('\n') || 'no errors');
-await b.close();
+await finish(b, errs, [typeof r === 'string' ? r : !r.killed ? 'the pounce never killed a gnu' : !r.carcass && 'the kill left no carcass']);

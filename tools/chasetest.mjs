@@ -1,12 +1,13 @@
 import { chromium } from '../../../tools/pw/node_modules/playwright-core/index.mjs';
+import { startRun, finish } from './startrun.mjs';
 const b = await chromium.launch({ channel: 'msedge' });
 const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
 const errs = []; p.on('pageerror', e => errs.push('PAGEERR ' + e.stack));
 await p.addInitScript(() => { const s = JSON.parse(localStorage.getItem('pc2_settings') || '{}'); s.cinematic = false; localStorage.setItem('pc2_settings', JSON.stringify(s)); /* cinematic:false */ });
 await p.goto('http://127.0.0.1:8791/index.html'); await p.waitForTimeout(1200);
-await p.click('#btn-start'); await p.waitForTimeout(1500);
+await startRun(p, 1500);
 // hunters crossing a solid prop: find a log or boulder, hunter on one side, cat on the other
-console.log(JSON.stringify(await p.evaluate(async () => {
+const cross = await p.evaluate(async () => {
   const g = window.__pc.game, W = g.world, pl = g.player;
   const out = {};
   for (const kind of ['log', 'boulder']) {
@@ -30,9 +31,10 @@ console.log(JSON.stringify(await p.evaluate(async () => {
     out[kind] = { crossedMs: crossed, hy: Math.round(h.y - prop.y) };
   }
   return out;
-})));
+});
+console.log(JSON.stringify(cross));
 // open-ground hunter chase speed
-console.log('prey', JSON.stringify(await p.evaluate(async () => {
+const prey = await p.evaluate(async () => {
   const g = window.__pc.game, pl = g.player, res = {};
   g.band.mode = 'track'; g.band.x = pl.x + 5000; g.hunters.forEach(h => { h.x = pl.x + 5000; }); g.clock = 0.3; g.weather.fog = 0; g.weather.dust = 0; pl.iframes = 0;
   for (const mode of ['stalk', 'trot']) {
@@ -44,6 +46,12 @@ console.log('prey', JSON.stringify(await p.evaluate(async () => {
     res[mode] = fled; window.__pc.override = null; await new Promise(r => setTimeout(r, 300));
   }
   return res;
-})));
-console.log(errs.join('\n') || 'no errors');
-await b.close();
+});
+console.log('prey', JSON.stringify(prey));
+const tried = Object.entries(cross).filter(([, v]) => v !== 'none');
+await finish(b, errs, [
+  !tried.length && 'no log or boulder found to cross',
+  ...tried.map(([k, v]) => v.crossedMs == null && `the hunter never got past the ${k}`),
+  prey.trot == null && 'the gazelle ignored a trotting cat',
+  prey.stalk != null && prey.trot != null && prey.stalk >= prey.trot && 'stalking got no closer than trotting',
+]);
