@@ -250,7 +250,7 @@ $('btn-title').onclick = () => { click(); daily = false; if (game) { game.world.
 $('btn-share').onclick = () => {
   const s = lastResult;
   if (!s) return;
-  const text = `Primal Chase${daily ? ' (daily ' + todayKey() + ')' : ''}: I survived to Day ${s.day} (${s.phase}), ran ${fmtDist(s.dist, true)} and scored ${s.score.toLocaleString()}. They always catch you. How long can you last? https://primalchase.com`;
+  const text = `Primal Chase${daily ? ' (daily ' + dayKey + ')' : ''}: I survived to Day ${s.day} (${s.phase}), ran ${fmtDist(s.dist, true)} and scored ${s.score.toLocaleString()}. They always catch you. How long can you last? https://primalchase.com`;
   navigator.clipboard?.writeText(text).then(() => { $('btn-share').textContent = 'Copied'; setTimeout(() => ($('btn-share').textContent = 'Copy result'), 1500); });
 };
 document.querySelectorAll('[data-back]').forEach((b) => (b.onclick = () => { audio.play('back'); show(returnTo); }));
@@ -343,8 +343,8 @@ const FEATS = [
   ['whisker', 'By a whisker', 'Dodge 5 spears in one run', (g) => g.stats.dodges >= 5],
   ['ghost', 'Ghost', 'Break your trail 10 times in one run', (g) => g.stats.breaks >= 10],
   ['escape', 'Slipped away', 'Escape after being seen', (g) => (g.stats.escapes || 0) > 0],
-  ['wild', 'Wild', 'Reach a x3 multiplier', (g) => g.mult >= 3],
-  ['wilder', 'Untamed', 'Reach the x4 multiplier', (g) => g.mult >= 4],
+  ['wild', 'Wild', 'Reach a x3 multiplier', (g) => g.peakMult >= 3 - 1e-9],
+  ['wilder', 'Untamed', 'Reach the x4 multiplier', (g) => g.peakMult >= 4],
   ['trample', 'Let the herd do it', 'Get a hunter trampled', (g) => (g.stats.trampled || 0) > 0],
   ['pride', 'Let the lions do it', 'Lead the band into a pride', (g) => (g.stats.lionTakedowns || 0) > 0],
   ['marathon', 'Marathon', () => `Run ${km(5)} in one run`, (g) => g.stats.dist >= 5000],
@@ -506,6 +506,7 @@ function todayKey() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 let daily = false;
+let dayKey = ''; // the run's day, fixed at the start: a hunt that crosses midnight stays on it
 let tracksTimer = 0;
 function startRun(isDaily = daily) {
   audio.init();
@@ -514,7 +515,8 @@ function startRun(isDaily = daily) {
   if (game) game.world.destroy();
   audio.menu = false;
   daily = !!isDaily;
-  const seed = daily ? [...todayKey()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) >>> 0 : (Math.random() * 1e9) | 0;
+  dayKey = todayKey();
+  const seed = daily ? [...dayKey].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) >>> 0 : (Math.random() * 1e9) | 0;
   game = new Game(seed, art, audio);
   game.grantPerkChoice({ title: 'Choose your first instinct', kicker: 'Before the chase' }); // every run opens with one pick
   runFeats = new Set();
@@ -533,7 +535,7 @@ function startRun(isDaily = daily) {
   $('hud').className = '';
   $('best-inline').textContent = store.get('best', 0) ? 'best ' + store.get('best', 0).toLocaleString() : '';
   show(null);
-  card(daily ? 'Daily hunt' : 'Day 1', daily ? `The same land for everyone today, ${todayKey()}.` : 'The hunters have your scent.');
+  card(daily ? 'Daily hunt' : 'Day 1', daily ? `The same land for everyone today, ${dayKey}.` : 'The hunters have your scent.');
   audio.cue('start');
   audio.sting('start');
   if (!store.get('played', false)) {
@@ -557,7 +559,7 @@ function finishRun() {
   if (isBest) store.set('best', game.score);
   let dailyLine = '';
   if (daily) {
-    const dk = 'daily_' + todayKey();
+    const dk = 'daily_' + dayKey;
     const db = store.get(dk, 0);
     if (game.score > db) store.set(dk, game.score);
     dailyLine = ` · daily best ${Math.max(db, game.score).toLocaleString()}`;
@@ -888,7 +890,8 @@ function frame(now) {
     logoT += dt;
     if (Math.floor(logoT * 20) !== Math.floor((logoT - dt) * 20)) drawLogo(logoT); // the silhouettes animate at 10-20 fps; no need to repaint every frame
     const ae = document.activeElement;
-    if (inp.confirm && !(ae && (ae.tagName === 'BUTTON' || ae.tagName === 'INPUT'))) startRun();
+    // the sub-pages (how, settings, feats, journal) are still the title state: only the title itself starts a run
+    if (inp.confirm && !$('title').classList.contains('hidden') && !(ae && (ae.tagName === 'BUTTON' || ae.tagName === 'INPUT'))) startRun();
   } else if (state === 'cine') {
     logoT += dt;
     if (cine) { cine.update(dt, inp, input.pad()); if (cine && cine.logoSoon) drawLogo(logoT, $('cine-logo')); }

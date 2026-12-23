@@ -39,6 +39,8 @@ export const TRACKERS_DAY = 4; // broken trails buy less time
 export const TORCH_DAY = 5; // no slowing down at night
 export const PACE_DAY = 6; // their walk now outpaces your trot
 const pace = (table, day) => table[Math.min(table.length - 1, Math.max(0, day - 1))];
+// Soft Paws: per rank, one readable print in this many leaves no mark at all.
+const PAW_GAP = 480;
 
 let UID = 1;
 
@@ -55,6 +57,7 @@ export class Game {
     this.score = 0;
     this.mult = 1;
     this.multHold = 0;
+    this.peakMult = 1; // highest ever reached, before decay or a hit takes it back
     this.distF = 0;
     this.stats = { dist: 0, prey: 0, dodges: 0, breaks: 0, knockdowns: 0, dogs: 0, spearsHit: 0, bestClose: 9999 };
     this.meters = 0;
@@ -188,6 +191,7 @@ export class Game {
     const before = Math.floor(this.mult * 2);
     this.mult = Math.min(4, this.mult + v);
     this.multHold = 12;
+    this.peakMult = Math.max(this.peakMult, this.mult);
     if (Math.floor(this.mult * 2) > before) this.emit('mult', { v: this.mult });
   }
 
@@ -312,6 +316,9 @@ export class Game {
       if (rain > 0.3) s *= 1 - rain * 0.75;
       if (p.dropMark) { s = 0; p.dropMark = false; }
       if (p.landmark && p.landmark.type === 'arch') s = 0;
+      // fainter alone never drops dry ground below what they can read (0.15), so some prints don't take
+      const paws = this.perks.softpaws || 0;
+      if (paws && s >= 0.15 && (this.pawT = (this.pawT || 0) + paws) >= PAW_GAP) { this.pawT -= PAW_GAP; s = 0; }
       this.trail.push({ x: p.x, y: p.y, s, water, id: UID++, face: p.face, t: this.time, g });
       if (this.trail.length > 4000) this.trail.splice(0, 1000), this.band.idx = Math.max(0, this.band.idx - 1000), this.dogs.forEach((d) => (d.idx = Math.max(0, d.idx - 1000)));
     }
@@ -824,7 +831,7 @@ export class Game {
         if (c.t > 0.32 && !c.bit) {
           c.bit = true;
           if (dist(c.x + c.face * 8, c.y, p.x, p.y) < 18) this.hurtPlayer(20, c.x, c.y, 'croc');
-          else if (this.deepT < 16) { this.stats.dodges++; this.addScore(60, 'JAWS MISSED', p.x, p.y - 28, '#ffffff', 0.3); this.emit('dodge', { x: p.x, y: p.y, close: true }); }
+          else if (this.deepT < 16) { this.stats.jaws = (this.stats.jaws || 0) + 1; this.addScore(60, 'JAWS MISSED', p.x, p.y - 28, '#ffffff', 0.3); this.emit('dodge', { x: p.x, y: p.y, close: true }); }
         }
         if (c.t > 0.8) { c.state = 'sink'; c.t = 0; }
       } else if (c.t > 1) { this.croc = null; this.crocCd = this.r.range(2, 5); }
